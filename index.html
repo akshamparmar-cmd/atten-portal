@@ -1,0 +1,3384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Gangoh Public School - Multi-Class Portal</title>
+<meta name="theme-color" content="#1e3a8a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GPS Portal">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<!-- SheetJS for client-side Excel parsing & generating -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --header-bg: #1e3a8a;
+    --header-sub: #93c5fd;
+    --bg: #0b0f19;
+    --surface: #111827;
+    --surface-card: #1f2937;
+    --surface-border: #374151;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-glow: rgba(37, 99, 235, 0.3);
+    --gold: #f59e0b;
+    --success: #10b981;
+    --danger: #ef4444;
+    --text-main: #f9fafb;
+    --text-muted: #9ca3af;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text-main); padding-bottom: 90px; min-height: 100vh; }
+
+  /* Centralized Top Header exactly matching the style in the user's reference image */
+  header {
+    background: var(--header-bg);
+    color: #fff;
+    padding: 14px 16px;
+    position: sticky; top: 0; z-index: 100;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+  }
+  
+  .menu-btn {
+    background: rgba(255, 255, 255, 0.12);
+    border: none;
+    color: #fff; width: 38px; height: 38px; border-radius: 9px;
+    font-size: 1.25rem; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: 0.15s;
+  }
+  .menu-btn:active { background: rgba(255, 255, 255, 0.25); }
+
+  .header-center {
+    text-align: center;
+  }
+  .header-center h1 {
+    font-size: 1.28rem;
+    font-weight: 800;
+    letter-spacing: -0.2px;
+    color: #ffffff;
+    line-height: 1.2;
+  }
+  .header-center .teacher-sub {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--header-sub);
+    margin-top: 2px;
+    letter-spacing: 0.1px;
+  }
+
+  /* Minimized Search Action */
+  .search-container {
+    display: flex;
+    justify-content: flex-end;
+    position: relative;
+  }
+  .search-toggle-btn {
+    background: rgba(255, 255, 255, 0.12);
+    border: none;
+    color: #fff; width: 38px; height: 38px; border-radius: 9px;
+    font-size: 1.05rem; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: 0.15s;
+  }
+  .search-toggle-btn:active { background: rgba(255, 255, 255, 0.25); }
+
+  /* Collapsible Search Dropdown/Bar */
+  .search-bar-expandable {
+    display: none;
+    background: #1e293b;
+    border-bottom: 1px solid var(--surface-border);
+    padding: 10px 16px;
+    position: sticky; top: 112px; z-index: 99;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+  }
+  .search-bar-expandable.active {
+    display: flex;
+    gap: 8px;
+    animation: slideDown 0.2s ease-out;
+  }
+  @keyframes slideDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+  .search-bar-expandable input {
+    flex: 1;
+    background: #0f172a;
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.88rem;
+    color: #fff;
+    outline: none;
+  }
+  .search-bar-expandable input:focus {
+    border-color: var(--accent);
+  }
+
+  /* Navigation Drawer */
+  .drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); z-index: 200; opacity: 0; pointer-events: none; transition: 0.3s ease; }
+  .drawer-overlay.active { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; left: -300px; width: 285px; height: 100%;
+    background: var(--surface); z-index: 210;
+    box-shadow: 10px 0 25px rgba(0,0,0,0.5);
+    transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex; flex-direction: column; border-right: 1px solid var(--surface-border);
+  }
+  .drawer.active { left: 0; }
+  .drawer-head {
+    padding: 24px 18px 18px; background: var(--header-bg);
+    border-bottom: 1px solid var(--surface-border);
+  }
+  .drawer-head h2 { font-size: 1.15rem; font-weight: 700; color: #fff; }
+  .drawer-head p { font-size: 0.82rem; color: var(--header-sub); margin-top: 4px; font-weight: 600; }
+  .drawer-menu { padding: 14px 10px; flex: 1; overflow-y: auto; }
+  .nav-item {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+    border-radius: 10px; color: #cbd5e1; font-size: 0.92rem; font-weight: 500;
+    cursor: pointer; margin-bottom: 4px; transition: 0.15s;
+  }
+  .nav-item:hover, .nav-item.active { background: rgba(37, 99, 235, 0.18); color: #60a5fa; font-weight: 600; }
+
+  /* Views */
+  .view { display: none; padding: 16px; max-width: 800px; margin: 0 auto; }
+  .view.active { display: block; animation: fadeIn 0.2s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Section Title Bar */
+  .section-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(30, 58, 138, 0.25);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    border-radius: 10px;
+    padding: 8px 14px;
+    margin-bottom: 12px;
+  }
+  .section-banner span {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #93c5fd;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface-card);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius);
+    padding: 16px; margin-bottom: 14px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+  }
+  .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .card-title { font-size: 0.95rem; font-weight: 700; color: #f3f4f6; letter-spacing: 0.2px; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 9px 15px; border-radius: 9px; font-weight: 600; font-size: 0.85rem;
+    border: none; cursor: pointer; transition: 0.2s; text-decoration: none;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; box-shadow: 0 2px 8px var(--accent-glow); }
+  .btn-success { background: linear-gradient(135deg, #10b981, #059669); color: #fff; }
+  .btn-wa { background: #25d366; color: #fff; font-weight: 700; }
+  .btn-dark { background: #111827; border: 1px solid var(--surface-border); color: #e5e7eb; }
+  .btn-danger-subtle { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+  .btn-success-subtle { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+  .btn-full { width: 100%; padding: 13px; font-size: 0.95rem; }
+  .btn-sm { padding: 6px 11px; font-size: 0.78rem; border-radius: 7px; }
+
+  /* Student Item Cards */
+  .student-item {
+    background: rgba(17, 24, 39, 0.85);
+    border: 1px solid var(--surface-border);
+    border-radius: 10px; padding: 12px 14px; margin-bottom: 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    transition: 0.2s;
+  }
+  .student-item:hover { border-color: rgba(59, 130, 246, 0.5); }
+  .s-name { font-size: 0.96rem; font-weight: 600; color: #fff; display: flex; align-items: center; gap: 6px; }
+  .s-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 3px; }
+  .tag { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; margin-top: 5px; }
+  .tag-sci { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+  .tag-pcm { background: rgba(14, 165, 233, 0.2); color: #38bdf8; font-weight: 700; border: 1px solid rgba(14, 165, 233, 0.4); }
+  .tag-pcb { background: rgba(16, 185, 129, 0.2); color: #34d399; font-weight: 700; border: 1px solid rgba(16, 185, 129, 0.4); }
+  .tag-com { background: rgba(245, 158, 11, 0.2); color: #fcd34d; font-weight: 700; border: 1px solid rgba(245, 158, 11, 0.4); }
+
+  .status-p-btn, .status-a-btn {
+    width: 44px; height: 44px; border-radius: 9px; font-weight: 700; font-size: 1rem;
+    border: 1px solid var(--surface-border); background: rgba(255, 255, 255, 0.05); color: #94a3b8;
+    cursor: pointer; transition: 0.15s;
+  }
+  .status-p-btn.active { background: #10b981; color: #fff; border-color: #10b981; box-shadow: 0 0 10px rgba(16, 185, 129, 0.4); }
+  .status-a-btn.active { background: #ef4444; color: #fff; border-color: #ef4444; box-shadow: 0 0 10px rgba(239, 68, 68, 0.4); }
+
+  /* Upload Dropzone */
+  .upload-box {
+    border: 2px dashed rgba(59, 130, 246, 0.4); border-radius: 12px;
+    padding: 22px 16px; text-align: center; background: rgba(59, 130, 246, 0.03);
+    margin-bottom: 14px; cursor: pointer; transition: 0.2s; position: relative;
+  }
+  .upload-box:hover { border-color: var(--accent); background: rgba(59, 130, 246, 0.08); }
+  .upload-box input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-box .icon { font-size: 2rem; margin-bottom: 6px; display: block; }
+  .upload-box p { font-size: 0.85rem; color: #cbd5e1; }
+  .upload-box span { font-size: 0.74rem; color: var(--text-muted); }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid var(--surface-border); background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; text-align: left; }
+  th, td { padding: 11px 12px; border-bottom: 1px solid var(--surface-border); }
+  th { background: rgba(31, 41, 55, 0.9); color: #cbd5e1; font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  tr:last-child td { border-bottom: none; }
+
+  /* Form Elements */
+  .form-group { margin-bottom: 10px; }
+  .form-group label { display: block; font-size: 0.75rem; font-weight: 600; color: #94a3b8; margin-bottom: 4px; }
+  .form-control {
+    width: 100%; background: #0f172a; border: 1px solid var(--surface-border);
+    border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; color: #fff; outline: none;
+  }
+  .form-control:focus { border-color: var(--accent); }
+
+  /* Modal */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(5px); z-index: 300; display: none; align-items: flex-end; justify-content: center; }
+  .modal-overlay.active { display: flex; }
+  .modal-sheet {
+    background: var(--surface); width: 100%; max-width: 600px; max-height: 90vh;
+    border-radius: 20px 20px 0 0; overflow-y: auto; padding: 20px;
+    border: 1px solid var(--surface-border); box-shadow: 0 -10px 30px rgba(0,0,0,0.5);
+    animation: sheetUp 0.25s ease-out;
+  }
+  @keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .modal-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--surface-border); padding-bottom: 12px; margin-bottom: 16px; }
+  .modal-head h3 { font-size: 1.15rem; color: #fff; }
+  .close-icon { background: rgba(255, 255, 255, 0.1); border: none; color: #fff; width: 32px; height: 32px; border-radius: 50%; font-size: 1.1rem; cursor: pointer; }
+
+  /* Toast Notification */
+  .toast {
+    position: fixed; bottom: 25px; left: 50%; transform: translateX(-50%);
+    background: rgba(31, 41, 55, 0.95); border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(10px); color: #fff; padding: 10px 20px; border-radius: 24px;
+    font-size: 0.85rem; font-weight: 500; opacity: 0; pointer-events: none; transition: 0.3s;
+    z-index: 1000; box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, -5px); }
+
+  /* Print Styles for PDF Report Card */
+  @media print {
+    body { background: #fff !important; color: #000 !important; }
+    header, .drawer, .drawer-overlay, .menu-btn, .btn, .upload-box, .toast, .search-bar-expandable { display: none !important; }
+    .view { display: none !important; }
+    #print-section { display: block !important; }
+    .report-card-print { page-break-after: always; padding: 20px; border: 1px solid #ccc; margin-bottom: 20px; }
+  }
+  #print-section { display: none; }
+</style>
+</head>
+<body>
+
+<!-- Centralized Dashboard Header exactly as in user reference -->
+<header>
+  <button class="menu-btn" onclick="toggleDrawer()" title="Menu">☰</button>
+  
+  <div class="header-center">
+    <h1 id="central-title">Class 12th Attendance</h1>
+    <div class="teacher-sub" id="central-teacher-sub">Class Teacher: Mr. Aksham Parmar</div>
+  </div>
+
+  <!-- Minimized Search Icon in Right Corner -->
+  <div class="search-container">
+    <button class="search-toggle-btn" onclick="toggleSearchBar()" title="Search Student">🔎</button>
+  </div>
+</header>
+
+<!-- Whole-School Class Switcher Bar -->
+<div id="class-switcher-bar" style="background:#0f172a; border-bottom:1px solid #374151; padding:8px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; position:sticky; top:66px; z-index:98;">
+  <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0;">
+    <label for="active-class-select" style="font-size:0.75rem; font-weight:700; color:#93c5fd; white-space:nowrap;">🏫 Class:</label>
+    <select id="active-class-select" class="form-control" style="padding:5px 8px; font-size:0.84rem; font-weight:700; color:#fff; background:#1e293b; border-color:#3b82f6; max-width:210px;" onchange="switchActiveClass(this.value)"></select>
+  </div>
+  <button class="btn btn-sm" style="background:rgba(59,130,246,0.2); color:#93c5fd; border:1px solid rgba(59,130,246,0.4); white-space:nowrap;" onclick="openClassesManager()">👩‍🏫 Classes & Teachers</button>
+</div>
+
+<!-- Expandable Search Input (Minimized by default) -->
+<div class="search-bar-expandable" id="search-expandable">
+  <input type="text" id="global-search" placeholder="Search by student name or roll..." oninput="handleGlobalSearch()">
+  <button class="btn btn-dark btn-sm" onclick="toggleSearchBar()">✕</button>
+</div>
+
+<!-- Navigation Drawer -->
+<div class="drawer-overlay" id="drawer-overlay" onclick="toggleDrawer()"></div>
+<nav class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h2 id="drawer-school-title">Gangoh Public School</h2>
+    <p id="drawer-active-class-sub">Class 12th • Mr. Aksham Parmar</p>
+  </div>
+  <div class="drawer-menu">
+    <div class="nav-item active" onclick="switchView('attendance', 'Class 12th Attendance')">📅 Daily Attendance</div>
+    <div class="nav-item" onclick="switchView('summary', 'Attendance Records')">📊 Attendance Records</div>
+    <div class="nav-item" onclick="switchView('marks', 'Marks & Progression')">📝 Marks Progression</div>
+    <div class="nav-item" onclick="switchView('fees', 'Fee Management')">💳 Fee Management</div>
+    <div class="nav-item" onclick="switchView('ptm', 'PTM Notice Blast')">📢 PTM Notice Blast</div>
+    <div class="nav-item" onclick="switchView('import', 'Auto Excel Sync')">⚡ Auto Excel Import</div>
+    <div class="nav-item" onclick="switchView('profiles', 'Student Profiles')">👤 Student Profiles</div>
+    <div class="nav-item" onclick="switchView('classes', 'Classes & Teachers')">🏫 Classes & Teachers</div>
+  </div>
+</nav>
+
+<!-- 1. ATTENDANCE VIEW -->
+<section id="attendance-view" class="view active">
+  <div class="section-banner">
+    <span>Daily Roll Call</span>
+    <span style="color:#60a5fa; font-weight:600;" id="date-label">Today</span>
+  </div>
+
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <label for="att-date" style="font-size:0.82rem; font-weight:600; color:#94a3b8;">Date:</label>
+        <input type="date" id="att-date" class="form-control" style="width:auto;" onchange="loadDateAttendance()">
+      </div>
+      <div id="attendance-control-btns" style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn btn-success-subtle btn-sm" onclick="bulkMark('P')">All Present</button>
+        <button class="btn btn-danger-subtle btn-sm" onclick="bulkMark('A')">All Absent</button>
+        <button class="btn btn-sm" style="background:rgba(245,158,11,0.2); color:#fbbf24; border:1px solid rgba(245,158,11,0.4);" onclick="promptDeclareHoliday()">🚩 Mark Holiday</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Absentee WhatsApp Blast -->
+  <div id="absent-blast-card" class="card" style="background: linear-gradient(145deg, #13241d, #111827); border-color: rgba(16, 185, 129, 0.3);">
+    <div class="card-header">
+      <div class="card-title" style="color:#34d399;">⚡ Automated Absentee WhatsApp Blast</div>
+    </div>
+    <p id="absent-count-desc" style="font-size:0.8rem; color:#a7f3d0; margin-bottom:10px;">Checking absentees...</p>
+    <button class="btn btn-wa btn-full" onclick="executeAbsenteeBlast()">📲 Blast Absence Alert to Parents</button>
+  </div>
+
+    <!-- Declared Holiday Card (shown on declared holidays) -->
+  <div id="declared-holiday-card" class="card" style="display:none; background: linear-gradient(145deg, #2d2613, #1f2937); border-color: rgba(245, 158, 11, 0.4); text-align:center;">
+    <div style="font-size:1.6rem; margin-bottom:4px;">🚩</div>
+    <h3 id="declared-holiday-title" style="color:#fbbf24; font-size:1.02rem; margin-bottom:4px;">Declared Holiday: Government Holiday</h3>
+    <p style="font-size:0.8rem; color:#cbd5e1; margin-bottom:12px;">This day is recorded as an official holiday in the attendance register.</p>
+    <button class="btn btn-danger-subtle btn-sm" onclick="removeDeclaredHoliday()">✕ Remove / Cancel Holiday</button>
+  </div>
+
+  <!-- Sunday Notice (shown only on Sundays) -->
+  <div id="sunday-notice-card" class="card" style="display:none; background: linear-gradient(145deg, #371b1b, #1f2937); border-color: rgba(239, 68, 68, 0.4); text-align:center;">
+    <div style="font-size:1.6rem; margin-bottom:4px;">🏖️</div>
+    <h3 style="color:#f87171; font-size:1rem; margin-bottom:4px;">Sunday Holiday!</h3>
+    <p style="font-size:0.8rem; color:#cbd5e1;">Attendance will not be taken on Sundays. Controls are disabled for today.</p>
+  </div>
+
+  <div id="attendance-list"></div>
+
+  <button id="btn-save-attendance" class="btn btn-primary btn-full" style="margin-top:10px;" onclick="saveCurrentAttendance()">💾 Save Today's Attendance</button>
+</section>
+
+<!-- 2. ATTENDANCE SUMMARY VIEW -->
+<section id="summary-view" class="view">
+  <div class="section-banner">
+    <span>Summary & Analytics</span>
+    <span style="color:#60a5fa;" id="sessions-held-stat"></span>
+  </div>
+
+  <div class="card">
+    <div class="card-header" style="flex-wrap:wrap; gap:8px;">
+      <div class="card-title">Master Attendance Register</div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn btn-sm" style="background:rgba(245,158,11,0.2); color:#fbbf24; border:1px solid rgba(245,158,11,0.4);" onclick="restoreDefaultDecAttendance()">🔄 Restore Dec 1–29</button>
+        <button class="btn btn-dark btn-sm" onclick="exportAttendanceCSV()">📥 Export All-Time CSV</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1-Click School Backup & Restore -->
+  <div class="card" style="background: linear-gradient(145deg, #13241d, #111827); border-color: rgba(16, 185, 129, 0.35);">
+    <div class="card-header" style="margin-bottom:8px;">
+      <div class="card-title" style="color:#34d399;">🛡️ 1-Click Full Backup & Restore (JSON)</div>
+    </div>
+    <p style="font-size:0.78rem; color:#cbd5e1; margin-bottom:10px;">Save all classes, teachers, attendance, marks, and fees into one backup file so you never lose data when updating the portal.</p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-success-subtle btn-sm" style="flex:1;" onclick="exportFullBackupJSON()">💾 Download Backup (.json)</button>
+      <label class="btn btn-dark btn-sm" style="flex:1; cursor:pointer; margin:0;">
+        📂 Restore Backup (.json)
+        <input type="file" accept=".json" style="display:none;" onchange="importFullBackupJSON(event)">
+      </label>
+    </div>
+  </div>
+
+  <!-- Weekly Attendance Export Card -->
+  <div class="card" style="background: linear-gradient(145deg, #172554, #111827); border-color: rgba(59, 130, 246, 0.4);">
+    <div class="card-header">
+      <div class="card-title" style="color:#93c5fd;">📅 Weekly Attendance Reports (Mon – Sat)</div>
+    </div>
+    <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:10px;">Select any date to target its week (Monday to Saturday):</p>
+    <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+      <input type="date" id="weekly-report-date" class="form-control" style="width:auto;" onchange="updateWeeklyReportRange()">
+      <span id="weekly-range-label" style="font-size:0.82rem; font-weight:700; color:#38bdf8;"></span>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn btn-success-subtle btn-sm" style="flex:1;" onclick="exportWeeklyAttendanceExcel()">📥 Weekly Excel Report</button>
+      <button class="btn btn-primary btn-sm" style="flex:1;" onclick="printWeeklyAttendancePDF()">🖨️ Weekly PDF Sheet</button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Roll</th>
+          <th>Student</th>
+          <th>Stream</th>
+          <th>Present / Total</th>
+          <th>Percentage</th>
+        </tr>
+      </thead>
+      <tbody id="summary-table-body"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 3. MARKS & PROGRESSION VIEW -->
+<section id="marks-view" class="view">
+  <div class="section-banner">
+    <span>Academic Progress</span>
+    <span style="color:#60a5fa;">Term Tracker</span>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Marks Progression</div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn btn-sm" style="background:rgba(245,158,11,0.2); color:#fbbf24; border:1px solid rgba(245,158,11,0.4);" onclick="restoreDefaultQuarterlyMarks()">🔄 Reload Pre-filled Marks</button>
+        <button class="btn btn-success-subtle btn-sm" onclick="exportMarksProgressionExcel()">📥 Excel</button>
+        <button class="btn btn-primary btn-sm" onclick="printReportCardsPDF()">🖨️ PDF Cards</button>
+      </div>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+      <label style="font-size:0.8rem; color:#94a3b8; font-weight:600;">Active Term:</label>
+      <select id="marks-exam-term" class="form-control" style="width:auto;" onchange="renderMarksInputs()">
+        <option value="Quarterly">Quarterly Examination</option>
+        <option value="HalfYearly">Half Yearly Examination</option>
+        <option value="PreBoard">Pre-Board Examination</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="marks-inputs-container"></div>
+  <button class="btn btn-primary btn-full" style="margin-top:10px;" onclick="saveMarksData()">💾 Save All Term Marks</button>
+</section>
+
+<!-- 4. FEE MANAGEMENT VIEW -->
+<section id="fees-view" class="view">
+  <div class="section-banner">
+    <span>Dues & Reminders</span>
+    <span style="color:#f59e0b;">Class 12th</span>
+  </div>
+
+  <div class="card" style="background: linear-gradient(145deg, #2a1b18, #111827); border-color: rgba(245, 158, 11, 0.3);">
+    <div class="card-header">
+      <div class="card-title" style="color:#fbbf24;">⚡ 1-Click Pending Fee Blast (Hindi)</div>
+    </div>
+    <p id="fee-pending-metric" style="font-size:0.8rem; color:#fde68a; margin-bottom:10px;">Scanning records...</p>
+    <button class="btn btn-wa btn-full" onclick="executeFeeReminderBlast()">📢 Send Hindi Fee Blast to Pending Students</button>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Class 12th Fee Register</div>
+      <button class="btn btn-dark btn-sm" onclick="exportFeesExcel()">📥 Export Fee Excel</button>
+    </div>
+    <div id="fee-list-container"></div>
+  </div>
+</section>
+
+<!-- PTM NOTICE BLAST VIEW -->
+<section id="ptm-view" class="view">
+  <div class="section-banner">
+    <span>Parent-Teacher Meeting</span>
+    <span style="color:#60a5fa;">PTM Alerts</span>
+  </div>
+
+  <div class="card" style="background: linear-gradient(145deg, #1e293b, #111827); border-color: rgba(59, 130, 246, 0.4);">
+    <div class="card-title" style="color:#93c5fd; margin-bottom:10px;">📢 Send PTM Notice to Parents</div>
+    <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:12px;">
+      Customize meeting schedule details and send personal meeting invitation alerts to parents of all 17 students.
+    </p>
+
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:12px;">
+      <div class="form-group">
+        <label>PTM Date:</label>
+        <input type="date" id="ptm-date-input" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>PTM Time:</label>
+        <input type="text" id="ptm-time-input" class="form-control" value="09:00 AM to 12:30 PM">
+      </div>
+    </div>
+    <div class="form-group" style="margin-bottom:14px;">
+      <label>Venue / Location:</label>
+      <input type="text" id="ptm-venue-input" class="form-control" value="Class 12th Room / School Campus">
+    </div>
+
+    <button class="btn btn-wa btn-full" onclick="executePtmNoticeBlast()">
+      📲 Blast PTM Notice to All Parents (WhatsApp)
+    </button>
+  </div>
+</section>
+
+<!-- 5. AUTOMATIC EXCEL IMPORT (AUTO-DETECT MARKS & FEES) -->
+<section id="import-view" class="view">
+  <div class="section-banner">
+    <span>Spreadsheet Sync</span>
+    <span style="color:#60a5fa;">Auto-Detect</span>
+  </div>
+
+  <div class="card">
+    <div class="card-title" style="margin-bottom:6px;">Smart Excel Auto-Detection</div>
+    <p style="font-size:0.8rem; color:var(--text-muted); line-height:1.4;">
+      Upload any Excel sheet containing student Marks or Fee data. The portal will automatically detect student names or roll numbers and populate marks and pending fee amounts into the system.
+    </p>
+  </div>
+
+  <!-- File Dropzone -->
+  <div class="upload-box" onclick="document.getElementById('excel-file-input').click()">
+    <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv" onchange="handleExcelFileUpload(event)">
+    <span class="icon">📂</span>
+    <p><b>Tap or drag Excel file (.xlsx / .xls / .csv)</b></p>
+    <span>Automatic column detection for Marks (Phy/Chem/Bio/Acc/BST/Hin/Eng) & Fees</span>
+  </div>
+
+  <!-- Preview Card -->
+  <div id="import-preview-card" class="card" style="display:none;">
+    <div class="card-title" style="color:#60a5fa; margin-bottom:8px;">Detected Import Summary</div>
+    <div id="import-feedback" style="font-size:0.82rem; color:#e2e8f0; line-height:1.5;"></div>
+    <button class="btn btn-primary btn-full" style="margin-top:12px;" onclick="confirmAndApplyExcelImport()">✅ Apply & Sync to System</button>
+  </div>
+</section>
+
+<!-- 6. STUDENT PROFILES VIEW -->
+<section id="profiles-view" class="view">
+  <div class="section-banner">
+    <span>Student Profiles</span>
+    <span style="color:#60a5fa;">17 Students</span>
+  </div>
+  <div id="profile-cards-list"></div>
+</section>
+
+<!-- 7. CLASSES & TEACHERS MANAGEMENT VIEW -->
+<section id="classes-view" class="view">
+  <div class="section-banner">
+    <span>Whole-School Setup</span>
+    <span style="color:#60a5fa;" id="total-classes-stat">1 Class</span>
+  </div>
+
+  <!-- Add New Class Card -->
+  <div class="card" style="background: linear-gradient(145deg, #172554, #111827); border-color: rgba(59, 130, 246, 0.4);">
+    <div class="card-title" style="color:#93c5fd; margin-bottom:10px;">➕ Add New Class</div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px;">
+      <div class="form-group">
+        <label>Class Name (e.g. Class 11th, Class 10th A)</label>
+        <input type="text" id="new-class-name" class="form-control" placeholder="e.g. Class 10th">
+      </div>
+      <div class="form-group">
+        <label>Assigned Class Teacher</label>
+        <input type="text" id="new-class-teacher" class="form-control" placeholder="e.g. Ms. Priya Sharma">
+      </div>
+    </div>
+    <button class="btn btn-primary btn-full" onclick="addNewClass()">✅ Create Class</button>
+  </div>
+
+  <!-- List of All Classes with Editable Class Teacher, Subject Teachers & Students -->
+  <div id="classes-manager-list"></div>
+</section>
+
+<!-- MODAL: STUDENT DOSSIER -->
+<div class="modal-overlay" id="profile-modal" onclick="closeModal(event)">
+  <div class="modal-sheet" onclick="event.stopPropagation()">
+    <div class="modal-head">
+      <div>
+        <h3 id="modal-name">Student Dossier</h3>
+        <p id="modal-sub" style="font-size:0.8rem; color:#94a3b8; margin-top:3px;"></p>
+      </div>
+      <button class="close-icon" onclick="toggleModal(false)">✕</button>
+    </div>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<!-- PRINTABLE CONTAINER (FOR PDF PROGRESSION EXPORT) -->
+<div id="print-section"></div>
+
+<div id="toast" class="toast">Saved Successfully</div>
+
+<script>
+// Master Student List (17 Students, Class 12th)
+// Commerce: Robin Singh (ID 11), Zaid Chaudhary (ID 17)
+const defaultClass12Students = [
+  {
+    "id": 1,
+    "name": "Aarvi Saini",
+    "phone": "9536021695",
+    "father": "Mr. Sonu Kumar",
+    "stream": "PCB"
+  },
+  {
+    "id": 2,
+    "name": "Divya Saini",
+    "phone": "9758208717",
+    "father": "Mr. Kushalpal",
+    "stream": "PCM"
+  },
+  {
+    "id": 3,
+    "name": "Gulista",
+    "phone": "6398638600",
+    "father": "Mr. Rashid",
+    "stream": "PCB"
+  },
+  {
+    "id": 4,
+    "name": "Khushi (Ayub)",
+    "phone": "8532811154",
+    "father": "Mr. Ayub Khan",
+    "stream": "PCB"
+  },
+  {
+    "id": 5,
+    "name": "Khushi (Ranvir)",
+    "phone": "6396002919",
+    "father": "Mr. Ranvir Singh",
+    "stream": "PCM"
+  },
+  {
+    "id": 6,
+    "name": "Kirti",
+    "phone": "9720578910",
+    "father": "Mr. Vinod Kumar",
+    "stream": "PCB"
+  },
+  {
+    "id": 7,
+    "name": "Manish Kumar",
+    "phone": "9758102502",
+    "father": "Mr. Kanwarpal",
+    "stream": "PCB"
+  },
+  {
+    "id": 8,
+    "name": "Namra Choudhary",
+    "phone": "9917643400",
+    "father": "Mohd Mursalin",
+    "stream": "PCM"
+  },
+  {
+    "id": 9,
+    "name": "Ritika Saini",
+    "phone": "8755087070",
+    "father": "Mr. Rajkumar",
+    "stream": "PCM"
+  },
+  {
+    "id": 10,
+    "name": "Riya Saini",
+    "phone": "9412809783",
+    "father": "Mr. Rohtash",
+    "stream": "PCB"
+  },
+  {
+    "id": 11,
+    "name": "Shivansh Kumar",
+    "phone": "9758311686",
+    "father": "Mr. Balchand Saini",
+    "stream": "PCM"
+  },
+  {
+    "id": 12,
+    "name": "Shruti",
+    "phone": "9720448870",
+    "father": "Mr. Manoj Kumar",
+    "stream": "PCB"
+  },
+  {
+    "id": 13,
+    "name": "Vabhavi",
+    "phone": "9368633222",
+    "father": "Mr. Devichand",
+    "stream": "PCM"
+  },
+  {
+    "id": 14,
+    "name": "Varnica Choudhary",
+    "phone": "6396730065",
+    "father": "Mr. Anil Kumar",
+    "stream": "PCB"
+  },
+  {
+    "id": 15,
+    "name": "Robin Singh",
+    "phone": "9870985139",
+    "father": "Mr. Lakhvir Singh",
+    "stream": "Commerce"
+  },
+  {
+    "id": 16,
+    "name": "Zaiba",
+    "phone": "9389881890",
+    "father": "Mohmmad Noshad",
+    "stream": "PCM"
+  },
+  {
+    "id": 17,
+    "name": "Zaid Chaudhary",
+    "phone": "9759861241",
+    "father": "Mr. Shalim Ahmad",
+    "stream": "Commerce"
+  }
+];
+
+const preloadedQuarterly = {
+  "1": {
+    "phy_th": "35",
+    "phy_pr": "26",
+    "chem_th": "20",
+    "chem_pr": "24",
+    "bio_th": "21",
+    "bio_pr": "25",
+    "hin": "AB",
+    "eng": "43"
+  },
+  "2": {
+    "phy_th": "55",
+    "phy_pr": "30",
+    "chem_th": "66",
+    "chem_pr": "30",
+    "math": "93",
+    "hin": "93",
+    "eng": "81"
+  },
+  "3": {
+    "phy_th": "42",
+    "phy_pr": "28",
+    "chem_th": "29",
+    "chem_pr": "25",
+    "bio_th": "45",
+    "bio_pr": "29",
+    "hin": "89",
+    "eng": "68"
+  },
+  "4": {
+    "phy_th": "28",
+    "phy_pr": "26",
+    "chem_th": "11",
+    "chem_pr": "24",
+    "bio_th": "13",
+    "bio_pr": "25",
+    "hin": "36",
+    "eng": "26"
+  },
+  "5": {
+    "phy_th": "47",
+    "phy_pr": "29",
+    "chem_th": "47",
+    "chem_pr": "27",
+    "math": "76",
+    "hin": "80",
+    "eng": "89"
+  },
+  "6": {
+    "phy_th": "18",
+    "phy_pr": "24",
+    "chem_th": "15",
+    "chem_pr": "25",
+    "bio_th": "9",
+    "bio_pr": "25",
+    "hin": "40",
+    "eng": "28"
+  },
+  "7": {
+    "phy_th": "17",
+    "phy_pr": "22",
+    "chem_th": "9",
+    "chem_pr": "24",
+    "bio_th": "6",
+    "bio_pr": "23",
+    "hin": "17",
+    "eng": "32"
+  },
+  "8": {
+    "phy_th": "50",
+    "phy_pr": "30",
+    "chem_th": "61",
+    "chem_pr": "29",
+    "math": "79",
+    "hin": "86",
+    "eng": "96"
+  },
+  "9": {
+    "phy_th": "42",
+    "phy_pr": "28",
+    "chem_th": "48",
+    "chem_pr": "27",
+    "math": "60",
+    "hin": "81",
+    "eng": "72"
+  },
+  "10": {
+    "phy_th": "18",
+    "phy_pr": "24",
+    "chem_th": "8",
+    "chem_pr": "24",
+    "bio_th": "7",
+    "bio_pr": "24",
+    "hin": "32",
+    "eng": "13"
+  },
+  "11": {
+    "phy_th": "34",
+    "phy_pr": "26",
+    "chem_th": "26",
+    "chem_pr": "26",
+    "math": "28",
+    "hin": "35",
+    "eng": "62"
+  },
+  "12": {
+    "phy_th": "47",
+    "phy_pr": "29",
+    "chem_th": "19",
+    "chem_pr": "24",
+    "bio_th": "58",
+    "bio_pr": "29",
+    "hin": "71",
+    "eng": "60"
+  },
+  "13": {
+    "phy_th": "50",
+    "phy_pr": "30",
+    "chem_th": "50",
+    "chem_pr": "28",
+    "math": "74",
+    "hin": "82",
+    "eng": "92"
+  },
+  "14": {
+    "phy_th": "30",
+    "phy_pr": "26",
+    "chem_th": "17",
+    "chem_pr": "24",
+    "bio_th": "44",
+    "bio_pr": "29",
+    "hin": "56",
+    "eng": "69"
+  },
+  "15": {
+    "acc_th": "51",
+    "acc_pr": "",
+    "bst_th": "80",
+    "bst_pr": "",
+    "eco_th": "33",
+    "eco_pr": "38",
+    "hin": "19",
+    "eng": "30"
+  },
+  "16": {
+    "phy_th": "55",
+    "phy_pr": "30",
+    "chem_th": "60",
+    "chem_pr": "29",
+    "math": "82",
+    "hin": "85",
+    "eng": "96"
+  },
+  "17": {
+    "acc_th": "27",
+    "acc_pr": "",
+    "bst_th": "AB",
+    "bst_pr": "",
+    "eco_th": "AB",
+    "eco_pr": "35",
+    "hin": "35",
+    "eng": "36"
+  }
+};
+
+const preloadedFees = {
+  "1": {
+    "status": "Pending",
+    "amount": 47200,
+    "prv_bal": 45000,
+    "dec": 2200,
+    "total": 47200,
+    "paid": 0,
+    "remarks": ""
+  },
+  "2": {
+    "status": "Pending",
+    "amount": 11600,
+    "prv_bal": 10000,
+    "dec": 1600,
+    "total": 11600,
+    "paid": 0,
+    "remarks": ""
+  },
+  "3": {
+    "status": "Pending",
+    "amount": 17100,
+    "prv_bal": 14900,
+    "dec": 2200,
+    "total": 17100,
+    "paid": 0,
+    "remarks": ""
+  },
+  "4": {
+    "status": "Pending",
+    "amount": 1000,
+    "prv_bal": 0,
+    "dec": 0,
+    "total": 1000,
+    "paid": 0,
+    "remarks": "Complete Year 1000 Balance"
+  },
+  "5": {
+    "status": "Pending",
+    "amount": 6900,
+    "prv_bal": 4600,
+    "dec": 2300,
+    "total": 6900,
+    "paid": 0,
+    "remarks": ""
+  },
+  "6": {
+    "status": "Pending",
+    "amount": 14400,
+    "prv_bal": 12100,
+    "dec": 2300,
+    "total": 14400,
+    "paid": 0,
+    "remarks": ""
+  },
+  "7": {
+    "status": "Pending",
+    "amount": 6400,
+    "prv_bal": 4800,
+    "dec": 1600,
+    "total": 6400,
+    "paid": 0,
+    "remarks": ""
+  },
+  "8": {
+    "status": "Pending",
+    "amount": 9900,
+    "prv_bal": 6600,
+    "dec": 3300,
+    "total": 9900,
+    "paid": 0,
+    "remarks": ""
+  },
+  "9": {
+    "status": "Paid",
+    "amount": 0,
+    "prv_bal": -5000,
+    "dec": 5000,
+    "total": 0,
+    "paid": 0,
+    "remarks": ""
+  },
+  "10": {
+    "status": "Pending",
+    "amount": 1600,
+    "prv_bal": 8000,
+    "dec": 1600,
+    "total": 9600,
+    "paid": 8000,
+    "remarks": "Paid \u20b98,000 on 21/12/26"
+  },
+  "11": {
+    "status": "Pending",
+    "amount": 12300,
+    "prv_bal": 10700,
+    "dec": 1600,
+    "total": 12300,
+    "paid": 0,
+    "remarks": ""
+  },
+  "12": {
+    "status": "Pending",
+    "amount": 2800,
+    "prv_bal": 0,
+    "dec": 2800,
+    "total": 2800,
+    "paid": 0,
+    "remarks": ""
+  },
+  "13": {
+    "status": "Pending",
+    "amount": 16300,
+    "prv_bal": 12800,
+    "dec": 3500,
+    "total": 16300,
+    "paid": 0,
+    "remarks": ""
+  },
+  "14": {
+    "status": "Pending",
+    "amount": 2200,
+    "prv_bal": 0,
+    "dec": 2200,
+    "total": 2200,
+    "paid": 0,
+    "remarks": ""
+  },
+  "15": {
+    "status": "Pending",
+    "amount": 5000,
+    "prv_bal": 3400,
+    "dec": 1600,
+    "total": 5000,
+    "paid": 0,
+    "remarks": ""
+  },
+  "16": {
+    "status": "Pending",
+    "amount": 8000,
+    "prv_bal": 6000,
+    "dec": 2000,
+    "total": 8000,
+    "paid": 0,
+    "remarks": ""
+  },
+  "17": {
+    "status": "Pending",
+    "amount": 20200,
+    "prv_bal": 0,
+    "dec": 0,
+    "total": 20200,
+    "paid": 0,
+    "remarks": "Complt. Year Bal. With Exam Fees 20200"
+  }
+};
+
+
+// ------------------------------------------------------------------
+// WHOLE-SCHOOL MULTI-CLASS, CLASS TEACHER & SUBJECT TEACHER ENGINE
+// ------------------------------------------------------------------
+const STORE_SCHOOL_CLASSES = 'gps_school_classes_v1';
+const STORE_ACTIVE_CLASS = 'gps_active_class_id_v1';
+
+const defaultClasses = [
+  {
+    id: 'c12',
+    name: 'Class 12th',
+    classTeacher: 'Mr. Aksham Parmar',
+    subjectTeachers: [
+      { subject: 'Chemistry', teacher: 'Mr. Aksham Parmar' },
+      { subject: 'English', teacher: 'Mr. Aksham Parmar' },
+      { subject: 'Physics', teacher: 'Not Assigned' },
+      { subject: 'Mathematics / Biology', teacher: 'Not Assigned' },
+      { subject: 'Hindi', teacher: 'Not Assigned' }
+    ],
+    students: defaultClass12Students
+  }
+];
+
+function getSchoolClassesDB() {
+  const raw = localStorage.getItem(STORE_SCHOOL_CLASSES);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    } catch (e) {}
+  }
+  const initData = JSON.parse(JSON.stringify(defaultClasses));
+  localStorage.setItem(STORE_SCHOOL_CLASSES, JSON.stringify(initData));
+  return initData;
+}
+
+function saveSchoolClassesDB(list) {
+  localStorage.setItem(STORE_SCHOOL_CLASSES, JSON.stringify(list));
+}
+
+function getActiveClassId() {
+  const id = localStorage.getItem(STORE_ACTIVE_CLASS);
+  const classes = getSchoolClassesDB();
+  if (id && classes.some(c => c.id === id)) return id;
+  return classes[0].id;
+}
+
+function getActiveClassObj() {
+  const classes = getSchoolClassesDB();
+  const id = getActiveClassId();
+  return classes.find(c => c.id === id) || classes[0];
+}
+
+// Active students array synced with currently selected class
+let students = [];
+
+function syncActiveClassContext() {
+  const cls = getActiveClassObj();
+  students = cls.students || [];
+
+  const titleEl = document.getElementById('central-title');
+  const activeView = document.querySelector('.view.active');
+  if (activeView && activeView.id === 'attendance-view' && titleEl) {
+    titleEl.innerText = `${cls.name} Attendance`;
+  }
+  const subEl = document.getElementById('central-teacher-sub');
+  if (subEl) subEl.innerText = `Class Teacher: ${cls.classTeacher || 'Not Assigned'}`;
+
+  const dSub = document.getElementById('drawer-active-class-sub');
+  if (dSub) dSub.innerText = `${cls.name} • ${cls.classTeacher || 'Not Assigned'}`;
+
+  // Populate switcher dropdown
+  const sel = document.getElementById('active-class-select');
+  if (sel) {
+    const classes = getSchoolClassesDB();
+    sel.innerHTML = classes.map(c =>
+      `<option value="${c.id}" ${c.id === cls.id ? 'selected' : ''}>${c.name} (${(c.students || []).length})</option>`
+    ).join('');
+  }
+}
+
+function switchActiveClass(classId) {
+  localStorage.setItem(STORE_ACTIVE_CLASS, classId);
+  syncActiveClassContext();
+  // Refresh currently active view
+  const activeView = document.querySelector('.view.active');
+  if (activeView) {
+    const vid = activeView.id.replace('-view', '');
+    if (vid === 'attendance') loadDateAttendance();
+    if (vid === 'summary') renderSummaryView();
+    if (vid === 'marks') renderMarksInputs();
+    if (vid === 'fees') renderFeesView();
+    if (vid === 'profiles') renderProfilesList();
+    if (vid === 'classes') renderClassesManager();
+  }
+  showToast(`Switched to ${getActiveClassObj().name}`);
+}
+
+function openClassesManager() {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+  document.getElementById('classes-view').classList.add('active');
+  document.getElementById('central-title').innerText = 'Classes & Teachers';
+  renderClassesManager();
+}
+
+function getClassStorageKey(base) {
+  const cid = getActiveClassId();
+  if (cid === 'c12') {
+    if (base === 'att') return 'c12_db_att_v21';
+    if (base === 'marks') return 'c12_db_marks_v15';
+    if (base === 'fees') return 'c12_db_fees_v20';
+    if (base === 'holidays') return 'c12_db_holidays_v21';
+  }
+  return `gps_${base}_${cid}`;
+}
+
+function addNewClass() {
+  const name = document.getElementById('new-class-name').value.trim();
+  const teacher = document.getElementById('new-class-teacher').value.trim() || 'Not Assigned';
+  if (!name) { alert('Please enter a Class Name (e.g. Class 10th).'); return; }
+
+  const classes = getSchoolClassesDB();
+  const slug = 'c_' + Date.now();
+  classes.push({
+    id: slug,
+    name: name,
+    classTeacher: teacher,
+    subjectTeachers: [],
+    students: []
+  });
+  saveSchoolClassesDB(classes);
+
+  document.getElementById('new-class-name').value = '';
+  document.getElementById('new-class-teacher').value = '';
+  syncActiveClassContext();
+  renderClassesManager();
+  showToast(`${name} added successfully!`);
+}
+
+function editClassTeacher(classId) {
+  const classes = getSchoolClassesDB();
+  const cls = classes.find(c => c.id === classId);
+  if (!cls) return;
+  const updated = prompt(`Edit Class Teacher for ${cls.name}:`, cls.classTeacher || '');
+  if (updated === null) return;
+  cls.classTeacher = updated.trim() || 'Not Assigned';
+  saveSchoolClassesDB(classes);
+  syncActiveClassContext();
+  renderClassesManager();
+  showToast(`Class Teacher updated for ${cls.name}!`);
+}
+
+function addSubjectTeacher(classId) {
+  const subInput = document.getElementById(`sub_name_${classId}`);
+  const teaInput = document.getElementById(`sub_tea_${classId}`);
+  if (!subInput || !teaInput) return;
+  const subject = subInput.value.trim();
+  const teacher = teaInput.value.trim();
+  if (!subject || !teacher) { alert('Enter both Subject and Teacher Name.'); return; }
+
+  const classes = getSchoolClassesDB();
+  const cls = classes.find(c => c.id === classId);
+  if (!cls) return;
+  cls.subjectTeachers = cls.subjectTeachers || [];
+  cls.subjectTeachers.push({ subject, teacher });
+  saveSchoolClassesDB(classes);
+  renderClassesManager();
+  showToast(`Added ${subject} teacher for ${cls.name}!`);
+}
+
+function editSubjectTeacher(classId, idx) {
+  const classes = getSchoolClassesDB();
+  const cls = classes.find(c => c.id === classId);
+  if (!cls || !cls.subjectTeachers || !cls.subjectTeachers[idx]) return;
+  const item = cls.subjectTeachers[idx];
+  const newSub = prompt(`Edit Subject Name (${cls.name}):`, item.subject);
+  if (newSub === null) return;
+  const newTea = prompt(`Edit Teacher Name for ${newSub.trim() || item.subject}:`, item.teacher);
+  if (newTea === null) return;
+
+  cls.subjectTeachers[idx] = {
+    subject: newSub.trim() || item.subject,
+    teacher: newTea.trim() || 'Not Assigned'
+  };
+  saveSchoolClassesDB(classes);
+  renderClassesManager();
+  showToast('Subject teacher updated!');
+}
+
+function deleteSubjectTeacher(classId, idx) {
+  if (!confirm('Remove this subject teacher assignment?')) return;
+  const classes = getSchoolClassesDB();
+  const cls = classes.find(c => c.id === classId);
+  if (!cls || !cls.subjectTeachers) return;
+  cls.subjectTeachers.splice(idx, 1);
+  saveSchoolClassesDB(classes);
+  renderClassesManager();
+  showToast('Subject teacher removed.');
+}
+
+function addStudentToClass(classId) {
+  const name = prompt('Enter Student Full Name:');
+  if (!name || !name.trim()) return;
+  const father = prompt('Enter Father Name:', '') || '';
+  const phone = prompt('Enter Parent WhatsApp Number (10 digits):', '') || '';
+  const stream = prompt('Enter Stream (PCB / PCM / Commerce / General):', 'General') || 'General';
+
+  const classes = getSchoolClassesDB();
+  const cls = classes.find(c => c.id === classId);
+  if (!cls) return;
+  cls.students = cls.students || [];
+  const nextId = cls.students.length > 0 ? Math.max(...cls.students.map(s => s.id)) + 1 : 1;
+  cls.students.push({
+    id: nextId,
+    name: name.trim(),
+    father: father.trim(),
+    phone: phone.trim(),
+    stream: stream.trim()
+  });
+  saveSchoolClassesDB(classes);
+  syncActiveClassContext();
+  renderClassesManager();
+  showToast(`Added ${name.trim()} to ${cls.name}!`);
+}
+
+function deleteClass(classId) {
+  if (classId === 'c12') {
+    alert('Class 12th is the default master class and cannot be deleted.');
+    return;
+  }
+  const classes = getSchoolClassesDB();
+  const cls = classes.find(c => c.id === classId);
+  if (!cls) return;
+  if (!confirm(`Delete "${cls.name}" from the school portal?`)) return;
+  const filtered = classes.filter(c => c.id !== classId);
+  saveSchoolClassesDB(filtered);
+  if (getActiveClassId() === classId) {
+    localStorage.setItem(STORE_ACTIVE_CLASS, 'c12');
+  }
+  syncActiveClassContext();
+  renderClassesManager();
+  showToast(`${cls.name} removed.`);
+}
+
+function renderClassesManager() {
+  const classes = getSchoolClassesDB();
+  const stat = document.getElementById('total-classes-stat');
+  if (stat) stat.innerText = `${classes.length} Class${classes.length === 1 ? '' : 'es'}`;
+
+  const container = document.getElementById('classes-manager-list');
+  if (!container) return;
+  container.innerHTML = '';
+
+  classes.forEach(cls => {
+    const isActive = (cls.id === getActiveClassId());
+    const stRows = (cls.subjectTeachers || []).map((st, idx) => `
+      <div style="display:flex; justify-content:space-between; align-items:center; background:#0f172a; border:1px solid #374151; border-radius:8px; padding:7px 10px; margin-bottom:6px; gap:8px;">
+        <div style="font-size:0.8rem;">
+          <b style="color:#38bdf8;">${st.subject}</b>
+          <span style="color:#9ca3af;"> • </span>
+          <span style="color:#f3f4f6;">${st.teacher}</span>
+        </div>
+        <div style="display:flex; gap:4px;">
+          <button class="btn btn-dark btn-sm" style="padding:4px 8px; font-size:0.72rem;" onclick="editSubjectTeacher('${cls.id}', ${idx})">✏️</button>
+          <button class="btn btn-danger-subtle btn-sm" style="padding:4px 8px; font-size:0.72rem;" onclick="deleteSubjectTeacher('${cls.id}', ${idx})">✕</button>
+        </div>
+      </div>
+    `).join('');
+
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style.borderColor = isActive ? 'rgba(59, 130, 246, 0.7)' : 'var(--surface-border)';
+    card.innerHTML = `
+      <div class="card-header" style="align-items:flex-start; gap:8px; flex-wrap:wrap;">
+        <div>
+          <div class="card-title" style="font-size:1.05rem; color:${isActive ? '#60a5fa' : '#fff'};">
+            ${cls.name} ${isActive ? '<span class="tag tag-pcm" style="margin-left:6px; font-size:0.65rem;">ACTIVE</span>' : ''}
+          </div>
+          <div style="font-size:0.82rem; color:#cbd5e1; margin-top:4px;">
+            Class Teacher: <b style="color:#fbbf24;">${cls.classTeacher || 'Not Assigned'}</b> • Students: <b>${(cls.students || []).length}</b>
+          </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          ${!isActive ? `<button class="btn btn-primary btn-sm" onclick="switchActiveClass('${cls.id}')">Switch</button>` : ''}
+          <button class="btn btn-dark btn-sm" onclick="editClassTeacher('${cls.id}')">✏️ Edit Class Teacher</button>
+          <button class="btn btn-success-subtle btn-sm" onclick="addStudentToClass('${cls.id}')">+ Student</button>
+          ${cls.id !== 'c12' ? `<button class="btn btn-danger-subtle btn-sm" onclick="deleteClass('${cls.id}')">🗑️</button>` : ''}
+        </div>
+      </div>
+
+      <div style="border-top:1px solid #374151; padding-top:10px; margin-top:6px;">
+        <div style="font-size:0.78rem; font-weight:700; color:#93c5fd; margin-bottom:8px;">Subject Teachers</div>
+        ${stRows || '<div style="font-size:0.76rem; color:#9ca3af; margin-bottom:8px;">No subject teachers assigned yet.</div>'}
+        <div style="display:grid; grid-template-columns: 1fr 1fr auto; gap:6px; margin-top:8px;">
+          <input type="text" id="sub_name_${cls.id}" class="form-control" placeholder="Subject (e.g. Maths)" style="font-size:0.78rem; padding:6px 8px;">
+          <input type="text" id="sub_tea_${cls.id}" class="form-control" placeholder="Teacher Name" style="font-size:0.78rem; padding:6px 8px;">
+          <button class="btn btn-primary btn-sm" onclick="addSubjectTeacher('${cls.id}')">+ Add</button>
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+const preloadedAttendance = {
+  "2026-12-01": {
+    "1": "P",
+    "2": "P",
+    "3": "P",
+    "4": "P",
+    "5": "A",
+    "6": "P",
+    "7": "P",
+    "8": "P",
+    "9": "P",
+    "10": "P",
+    "11": "P",
+    "12": "A",
+    "13": "P",
+    "14": "A",
+    "15": "P",
+    "16": "A",
+    "17": "A"
+  },
+  "2026-12-02": {
+    "1": "P",
+    "2": "A",
+    "3": "P",
+    "4": "P",
+    "5": "P",
+    "6": "A",
+    "7": "P",
+    "8": "P",
+    "9": "A",
+    "10": "P",
+    "11": "P",
+    "12": "A",
+    "13": "P",
+    "14": "A",
+    "15": "P",
+    "16": "A",
+    "17": "P"
+  },
+  "2026-12-03": {
+    "1": "P",
+    "2": "P",
+    "3": "A",
+    "4": "P",
+    "5": "P",
+    "6": "A",
+    "7": "A",
+    "8": "P",
+    "9": "A",
+    "10": "P",
+    "11": "A",
+    "12": "A",
+    "13": "P",
+    "14": "A",
+    "15": "P",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-04": {
+    "1": "A",
+    "2": "P",
+    "3": "P",
+    "4": "A",
+    "5": "P",
+    "6": "A",
+    "7": "P",
+    "8": "P",
+    "9": "P",
+    "10": "P",
+    "11": "A",
+    "12": "A",
+    "13": "P",
+    "14": "A",
+    "15": "P",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-05": {
+    "1": "P",
+    "2": "P",
+    "3": "P",
+    "4": "P",
+    "5": "P",
+    "6": "P",
+    "7": "A",
+    "8": "P",
+    "9": "P",
+    "10": "P",
+    "11": "A",
+    "12": "A",
+    "13": "A",
+    "14": "A",
+    "15": "A",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-07": {
+    "1": "A",
+    "2": "P",
+    "3": "P",
+    "4": "A",
+    "5": "P",
+    "6": "P",
+    "7": "P",
+    "8": "A",
+    "9": "P",
+    "10": "P",
+    "11": "A",
+    "12": "P",
+    "13": "P",
+    "14": "A",
+    "15": "P",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-08": {
+    "1": "A",
+    "2": "P",
+    "3": "A",
+    "4": "A",
+    "5": "P",
+    "6": "P",
+    "7": "P",
+    "8": "P",
+    "9": "A",
+    "10": "P",
+    "11": "P",
+    "12": "P",
+    "13": "P",
+    "14": "A",
+    "15": "P",
+    "16": "P",
+    "17": "P"
+  },
+  "2026-12-09": {
+    "1": "P",
+    "2": "P",
+    "3": "P",
+    "4": "P",
+    "5": "P",
+    "6": "P",
+    "7": "P",
+    "8": "P",
+    "9": "P",
+    "10": "P",
+    "11": "P",
+    "12": "P",
+    "13": "P",
+    "14": "A",
+    "15": "P",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-14": {
+    "1": "H",
+    "2": "H",
+    "3": "H",
+    "4": "H",
+    "5": "H",
+    "6": "H",
+    "7": "H",
+    "8": "H",
+    "9": "H",
+    "10": "H",
+    "11": "H",
+    "12": "H",
+    "13": "H",
+    "14": "H",
+    "15": "H",
+    "16": "H",
+    "17": "H"
+  },
+  "2026-12-15": {
+    "1": "A",
+    "2": "P",
+    "3": "P",
+    "4": "P",
+    "5": "P",
+    "6": "P",
+    "7": "P",
+    "8": "A",
+    "9": "P",
+    "10": "P",
+    "11": "P",
+    "12": "P",
+    "13": "P",
+    "14": "P",
+    "15": "P",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-16": {
+    "1": "P",
+    "2": "P",
+    "3": "P",
+    "4": "P",
+    "5": "P",
+    "6": "A",
+    "7": "P",
+    "8": "P",
+    "9": "P",
+    "10": "P",
+    "11": "A",
+    "12": "P",
+    "13": "P",
+    "14": "P",
+    "15": "P",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-17": {
+    "1": "A",
+    "2": "P",
+    "3": "A",
+    "4": "A",
+    "5": "A",
+    "6": "P",
+    "7": "A",
+    "8": "P",
+    "9": "P",
+    "10": "P",
+    "11": "A",
+    "12": "A",
+    "13": "P",
+    "14": "P",
+    "15": "A",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-18": {
+    "1": "A",
+    "2": "P",
+    "3": "P",
+    "4": "P",
+    "5": "P",
+    "6": "P",
+    "7": "P",
+    "8": "P",
+    "9": "P",
+    "10": "P",
+    "11": "P",
+    "12": "P",
+    "13": "A",
+    "14": "P",
+    "15": "P",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-19": {
+    "1": "A",
+    "2": "P",
+    "3": "P",
+    "4": "P",
+    "5": "P",
+    "6": "P",
+    "7": "P",
+    "8": "P",
+    "9": "P",
+    "10": "P",
+    "11": "A",
+    "12": "A",
+    "13": "P",
+    "14": "P",
+    "15": "P",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-21": {
+    "1": "A",
+    "2": "P",
+    "3": "A",
+    "4": "A",
+    "5": "A",
+    "6": "A",
+    "7": "P",
+    "8": "A",
+    "9": "P",
+    "10": "P",
+    "11": "A",
+    "12": "P",
+    "13": "A",
+    "14": "P",
+    "15": "P",
+    "16": "A",
+    "17": "A"
+  },
+  "2026-12-22": {
+    "1": "P",
+    "2": "P",
+    "3": "A",
+    "4": "P",
+    "5": "P",
+    "6": "A",
+    "7": "A",
+    "8": "P",
+    "9": "P",
+    "10": "A",
+    "11": "A",
+    "12": "P",
+    "13": "P",
+    "14": "P",
+    "15": "A",
+    "16": "P",
+    "17": "P"
+  },
+  "2026-12-23": {
+    "1": "P",
+    "2": "P",
+    "3": "A",
+    "4": "P",
+    "5": "P",
+    "6": "P",
+    "7": "P",
+    "8": "P",
+    "9": "P",
+    "10": "P",
+    "11": "P",
+    "12": "P",
+    "13": "P",
+    "14": "P",
+    "15": "P",
+    "16": "P",
+    "17": "A"
+  },
+  "2026-12-26": {
+    "1": "H",
+    "2": "H",
+    "3": "H",
+    "4": "H",
+    "5": "H",
+    "6": "H",
+    "7": "H",
+    "8": "H",
+    "9": "H",
+    "10": "H",
+    "11": "H",
+    "12": "H",
+    "13": "H",
+    "14": "H",
+    "15": "H",
+    "16": "H",
+    "17": "H"
+  },
+  "2026-12-28": {
+    "1": "A",
+    "2": "P",
+    "3": "P",
+    "4": "A",
+    "5": "A",
+    "6": "A",
+    "7": "P",
+    "8": "A",
+    "9": "A",
+    "10": "P",
+    "11": "P",
+    "12": "A",
+    "13": "A",
+    "14": "P",
+    "15": "P",
+    "16": "A",
+    "17": "A"
+  },
+  "2026-12-29": {
+    "1": "P",
+    "2": "P",
+    "3": "P",
+    "4": "P",
+    "5": "A",
+    "6": "A",
+    "7": "P",
+    "8": "A",
+    "9": "A",
+    "10": "P",
+    "11": "P",
+    "12": "A",
+    "13": "P",
+    "14": "P",
+    "15": "P",
+    "16": "A",
+    "17": "A"
+  }
+};
+
+const preloadedHolidays = {
+  "2026-12-14": "Government Holiday",
+  "2026-12-26": "PTM"
+};
+
+const STORE_ATT = 'c12_db_att_v21';
+const STORE_MARKS = 'c12_db_marks_v15';
+const STORE_FEES = 'c12_db_fees_v20';
+const STORE_HOLIDAYS = 'c12_db_holidays_v21';
+
+function getAttDB() {
+  const key = getClassStorageKey('att');
+  let stored = localStorage.getItem(key);
+  if (stored) {
+    try { return JSON.parse(stored); } catch (e) {}
+  }
+  if (getActiveClassId() === 'c12') {
+    let legacy = {};
+    try { legacy = JSON.parse(localStorage.getItem('c12_db_att_v19') || localStorage.getItem('c12_db_att_v4') || '{}'); } catch (e) {}
+    const merged = Object.assign({}, legacy, JSON.parse(JSON.stringify(preloadedAttendance)));
+    localStorage.setItem(key, JSON.stringify(merged));
+    return merged;
+  }
+  return {};
+}
+function saveAttDB(d) { localStorage.setItem(getClassStorageKey('att'), JSON.stringify(d)); }
+
+function getMarksDB() {
+  const key = getClassStorageKey('marks');
+  if (getActiveClassId() !== 'c12') {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || '{}');
+      parsed.Quarterly = parsed.Quarterly || {};
+      parsed.HalfYearly = parsed.HalfYearly || {};
+      parsed.PreBoard = parsed.PreBoard || {};
+      return parsed;
+    } catch (e) {
+      return { Quarterly: {}, HalfYearly: {}, PreBoard: {} };
+    }
+  }
+  let data = null;
+  const keysToTry = ['c12_db_marks_v15', 'c12_db_marks_v12', 'c12_db_marks_v11', 'c12_db_marks_v8', 'c12_db_marks_v4'];
+  for (let k of keysToTry) {
+    const raw = localStorage.getItem(k);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') { data = parsed; break; }
+      } catch (e) {}
+    }
+  }
+  if (!data) {
+    data = { "Quarterly": JSON.parse(JSON.stringify(preloadedQuarterly)), "HalfYearly": {}, "PreBoard": {} };
+  }
+  data.Quarterly = data.Quarterly || {};
+  data.HalfYearly = data.HalfYearly || {};
+  data.PreBoard = data.PreBoard || {};
+  students.forEach(s => {
+    const idStr = String(s.id);
+    const existing = data.Quarterly[idStr] || data.Quarterly[s.id];
+    const isBlank = !existing || Object.values(existing).every(v => v === '' || v === null || v === undefined);
+    if (isBlank && preloadedQuarterly[idStr]) {
+      data.Quarterly[idStr] = JSON.parse(JSON.stringify(preloadedQuarterly[idStr]));
+    }
+  });
+  localStorage.setItem(key, JSON.stringify(data));
+  return data;
+}
+
+function restoreDefaultQuarterlyMarks() {
+  if (!confirm("Restore pre-loaded Quarterly exam marks for all 17 students?")) return;
+  const db = getMarksDB();
+  db.Quarterly = JSON.parse(JSON.stringify(preloadedQuarterly));
+  saveMarksDB(db);
+  renderMarksInputs();
+  showToast("Quarterly marks restored successfully!");
+}
+
+function saveMarksDB(d) { localStorage.setItem(getClassStorageKey('marks'), JSON.stringify(d)); }
+
+function getHolidaysDB() {
+  const key = getClassStorageKey('holidays');
+  const stored = localStorage.getItem(key);
+  if (stored) {
+    try { return JSON.parse(stored); } catch (e) {}
+  }
+  if (getActiveClassId() === 'c12') {
+    let legacy = {};
+    try { legacy = JSON.parse(localStorage.getItem('c12_db_holidays_v1') || '{}'); } catch (e) {}
+    const merged = Object.assign({}, legacy, JSON.parse(JSON.stringify(preloadedHolidays)));
+    localStorage.setItem(key, JSON.stringify(merged));
+    return merged;
+  }
+  return {};
+}
+function saveHolidaysDB(d) { localStorage.setItem(getClassStorageKey('holidays'), JSON.stringify(d)); }
+
+function getFeesDB() {
+  const key = getClassStorageKey('fees');
+  const stored = localStorage.getItem(key);
+  if (stored) return JSON.parse(stored);
+  if (getActiveClassId() === 'c12') {
+    localStorage.setItem(key, JSON.stringify(preloadedFees));
+    return preloadedFees;
+  }
+  return {};
+}
+function saveFeesDB(d) { localStorage.setItem(getClassStorageKey('fees'), JSON.stringify(d)); }
+
+// Navigation
+function toggleDrawer() {
+  document.getElementById('drawer').classList.toggle('active');
+  document.getElementById('drawer-overlay').classList.toggle('active');
+}
+
+function switchView(viewId, title) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+
+  document.getElementById(viewId + '-view').classList.add('active');
+  document.getElementById('central-title').innerText = title;
+
+  if (viewId === 'attendance') loadDateAttendance();
+  if (viewId === 'summary') renderSummaryView();
+  if (viewId === 'marks') renderMarksInputs();
+  if (viewId === 'fees') renderFeesView();
+  if (viewId === 'profiles') renderProfilesList();
+  if (viewId === 'classes') renderClassesManager();
+  if (viewId === 'attendance') document.getElementById('central-title').innerText = `${getActiveClassObj().name} Attendance`;
+
+  toggleDrawer();
+}
+
+function getDayOfWeekName(iso) {
+  if (!iso) return '';
+  const d = new Date(iso + 'T00:00:00');
+  const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  return dayNames[d.getDay()];
+}
+
+function formatDateDisplay(iso) {
+  if (!iso) return '';
+  const p = iso.split('-');
+  const day = getDayOfWeekName(iso);
+  return `${p[2]}-${p[1]}-${p[0]} (${day})`;
+}
+
+function getStreamBadge(stream) {
+  if (stream === 'PCM') return '<span class="tag tag-pcm">PCM (Maths)</span>';
+  if (stream === 'PCB') return '<span class="tag tag-pcb">PCB (Bio)</span>';
+  return '<span class="tag tag-com">Commerce</span>';
+}
+
+function toggleSearchBar() {
+  const bar = document.getElementById('search-expandable');
+  bar.classList.toggle('active');
+  if (bar.classList.contains('active')) {
+    document.getElementById('global-search').focus();
+  } else {
+    document.getElementById('global-search').value = '';
+    handleGlobalSearch();
+  }
+}
+
+function handleGlobalSearch() {
+  const query = document.getElementById('global-search').value.toLowerCase().trim();
+  const items = document.querySelectorAll('.student-item, .card-student');
+  items.forEach(el => {
+    const text = el.innerText.toLowerCase();
+    el.style.display = text.includes(query) ? 'flex' : 'none';
+  });
+}
+
+// ------------------------------------------------------------------
+// 1. ATTENDANCE SYSTEM & ABSENTEE BLAST
+// ------------------------------------------------------------------
+let curDateAtt = {};
+
+function initApp() {
+  syncActiveClassContext();
+  const nowLocal = new Date(); const today = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth()+1).padStart(2,'0')}-${String(nowLocal.getDate()).padStart(2,'0')}`;
+  document.getElementById('att-date').value = today;
+  
+  const ptmDefaultDate = new Date();
+  ptmDefaultDate.setDate(ptmDefaultDate.getDate() + 7);
+  const ptmInput = document.getElementById('ptm-date-input');
+  if (ptmInput) ptmInput.value = ptmDefaultDate.toISOString().split('T')[0];
+
+  const wkInput = document.getElementById('weekly-report-date');
+  if (wkInput) {
+    wkInput.value = today;
+    updateWeeklyReportRange();
+  }
+
+  loadDateAttendance();
+  renderFeesView();
+  renderMarksInputs();
+}
+
+function promptDeclareHoliday() {
+  const d = document.getElementById('att-date').value;
+  const dispDate = formatDateDisplay(d);
+  const occasion = prompt(`Declare Holiday for ${dispDate}:\nEnter Occasion / Reason (e.g. Government Holiday, Festival, Heavy Rain):`, "Government Holiday");
+  if (!occasion || !occasion.trim()) return;
+
+  const holidays = getHolidaysDB();
+  holidays[d] = occasion.trim();
+  saveHolidaysDB(holidays);
+
+  // Set student status to 'H' for this date
+  const db = getAttDB();
+  curDateAtt = {};
+  students.forEach(s => { curDateAtt[s.id] = 'H'; });
+  db[d] = curDateAtt;
+  saveAttDB(db);
+
+  showToast(`Holiday declared: ${occasion.trim()}`);
+  loadDateAttendance();
+}
+
+function removeDeclaredHoliday() {
+  const d = document.getElementById('att-date').value;
+  if (!confirm("Are you sure you want to remove the holiday for this date and re-enable attendance?")) return;
+
+  const holidays = getHolidaysDB();
+  delete holidays[d];
+  saveHolidaysDB(holidays);
+
+  // Reset to default Present
+  const db = getAttDB();
+  curDateAtt = {};
+  students.forEach(s => { curDateAtt[s.id] = 'P'; });
+  db[d] = curDateAtt;
+  saveAttDB(db);
+
+  showToast("Holiday removed. Attendance re-enabled.");
+  loadDateAttendance();
+}
+
+function loadDateAttendance() {
+  const d = document.getElementById('att-date').value;
+  const dayName = getDayOfWeekName(d);
+  const isSunday = (dayName === 'Sunday');
+
+  const holidays = getHolidaysDB();
+  const isHoliday = !!holidays[d];
+  const holidayOccasion = holidays[d] || '';
+
+  const sundayNotice = document.getElementById('sunday-notice-card');
+  const holidayNotice = document.getElementById('declared-holiday-card');
+  const holidayTitle = document.getElementById('declared-holiday-title');
+  const controlBtns = document.getElementById('attendance-control-btns');
+  const blastCard = document.getElementById('absent-blast-card');
+  const saveBtn = document.getElementById('btn-save-attendance');
+
+  if (isSunday) {
+    if (sundayNotice) sundayNotice.style.display = 'block';
+    if (holidayNotice) holidayNotice.style.display = 'none';
+    if (controlBtns) controlBtns.style.display = 'none';
+    if (blastCard) blastCard.style.display = 'none';
+    if (saveBtn) saveBtn.style.display = 'none';
+  } else if (isHoliday) {
+    if (sundayNotice) sundayNotice.style.display = 'none';
+    if (holidayNotice) {
+      holidayNotice.style.display = 'block';
+      if (holidayTitle) holidayTitle.innerText = `Declared Holiday: ${holidayOccasion}`;
+    }
+    if (controlBtns) controlBtns.style.display = 'none';
+    if (blastCard) blastCard.style.display = 'none';
+    if (saveBtn) saveBtn.style.display = 'none';
+  } else {
+    if (sundayNotice) sundayNotice.style.display = 'none';
+    if (holidayNotice) holidayNotice.style.display = 'none';
+    if (controlBtns) controlBtns.style.display = 'flex';
+    if (blastCard) blastCard.style.display = 'block';
+    if (saveBtn) saveBtn.style.display = 'block';
+  }
+
+  const db = getAttDB();
+  curDateAtt = db[d] || {};
+  students.forEach(s => {
+    if (!curDateAtt[s.id]) curDateAtt[s.id] = (isHoliday ? 'H' : 'P');
+  });
+  renderAttendanceList(isSunday, isHoliday, holidayOccasion);
+}
+
+function renderAttendanceList(isSunday, isHoliday, holidayOccasion) {
+  const container = document.getElementById('attendance-list');
+  const d = document.getElementById('att-date').value;
+  const dispDate = formatDateDisplay(d);
+  document.getElementById('date-label').innerText = dispDate;
+  container.innerHTML = '';
+
+  let absentCount = 0;
+
+  students.forEach(s => {
+    const st = curDateAtt[s.id];
+    const isA = (st === 'A');
+    if (isA) absentCount++;
+
+    const waMsg = 
+`📢 *ABSENCE ALERT / अनुपस्थिति सूचना*
+
+Dear Parent,
+Your ward *${s.name}* was marked *ABSENT* in ${getActiveClassObj().name} on *${dispDate}*.
+
+प्रिय अभिभावक,
+आपका बच्चा *${s.name}* आज दिनांक *${dispDate}* को ${getActiveClassObj().name} में *अनुपस्थित (ABSENT)* रहा है।
+
+—
+Class Teacher: *${getActiveClassObj().classTeacher || 'Not Assigned'}*`;
+
+    const waLink = `https://wa.me/91${s.phone}?text=${encodeURIComponent(waMsg)}`;
+
+    const el = document.createElement('div');
+    el.className = 'student-item';
+    el.innerHTML = `
+      <div onclick="openStudentDossier(${s.id})" style="cursor:pointer;">
+        <div class="s-name">${s.id}. ${s.name} ↗</div>
+        <div class="s-sub">${s.father} • ${s.phone}</div>
+        <div style="margin-top:4px;">${getStreamBadge(s.stream)}</div>
+        ${(!isSunday && !isHoliday && isA) ? `<br><a href="${waLink}" target="_blank" class="btn btn-wa btn-sm" style="margin-top:6px;">📲 Notify Parent</a>` : ''}
+      </div>
+      ${isSunday ? `<span style="color:#f87171; font-weight:700; font-size:0.8rem;">Sunday</span>` : 
+        (isHoliday ? `<span style="color:#fbbf24; font-weight:700; font-size:0.8rem;">H (${holidayOccasion || 'Holiday'})</span>` : `
+      <div style="display:flex; gap:6px;">
+        <button class="status-p-btn ${st === 'P' ? 'active' : ''}" onclick="toggleStatus(${s.id}, 'P')">P</button>
+        <button class="status-a-btn ${st === 'A' ? 'active' : ''}" onclick="toggleStatus(${s.id}, 'A')">A</button>
+      </div>`)}
+    `;
+    container.appendChild(el);
+  });
+
+  document.getElementById('absent-count-desc').innerText = `${absentCount} student(s) marked Absent on ${dispDate}.`;
+}
+
+function toggleStatus(id, val) {
+  curDateAtt[id] = val;
+  const d = document.getElementById('att-date').value;
+  const isSunday = (getDayOfWeekName(d) === 'Sunday');
+  const holidays = getHolidaysDB();
+  const isHoliday = !!holidays[d];
+  renderAttendanceList(isSunday, isHoliday, holidays[d] || '');
+}
+
+function bulkMark(val) {
+  students.forEach(s => { curDateAtt[s.id] = val; });
+  const d = document.getElementById('att-date').value;
+  const isSunday = (getDayOfWeekName(d) === 'Sunday');
+  const holidays = getHolidaysDB();
+  const isHoliday = !!holidays[d];
+  renderAttendanceList(isSunday, isHoliday, holidays[d] || '');
+}
+
+function saveCurrentAttendance() {
+  const d = document.getElementById('att-date').value;
+  if (getDayOfWeekName(d) === 'Sunday') {
+    alert("Attendance cannot be recorded on Sundays.");
+    return;
+  }
+  const holidays = getHolidaysDB();
+  if (holidays[d]) {
+    alert(`This day is marked as a Holiday (${holidays[d]}). Attendance is not required.`);
+    return;
+  }
+  const db = getAttDB();
+  db[d] = curDateAtt;
+  saveAttDB(db);
+  showToast("Attendance saved successfully!");
+}
+
+// ------------------------------------------------------------------
+// WEEKLY ATTENDANCE CALCULATION & EXPORTS (PDF & EXCEL)
+// ------------------------------------------------------------------
+function getWeekMonToSatDates(targetDateStr) {
+  const cur = new Date(targetDateStr + 'T00:00:00');
+  const day = cur.getDay(); // 0 is Sun, 1 is Mon...
+  const diffToMon = day === 0 ? -6 : 1 - day;
+  
+  const monday = new Date(cur);
+  monday.setDate(cur.getDate() + diffToMon);
+
+  const dates = [];
+  for (let i = 0; i < 6; i++) { // Mon to Sat
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    dates.push(d.toISOString().split('T')[0]);
+  }
+  return dates;
+}
+
+function updateWeeklyReportRange() {
+  const val = document.getElementById('weekly-report-date').value;
+  if (!val) return;
+  const dates = getWeekMonToSatDates(val);
+  const mon = dates[0].split('-');
+  const sat = dates[5].split('-');
+  document.getElementById('weekly-range-label').innerText = `${mon[2]}/${mon[1]} to ${sat[2]}/${sat[1]}/${sat[0]}`;
+}
+
+function exportWeeklyAttendanceExcel() {
+  const target = document.getElementById('weekly-report-date').value;
+  if (!target) { alert("Please select a date in the week."); return; }
+
+  const weekDates = getWeekMonToSatDates(target);
+  const attDB = getAttDB();
+  const holidays = getHolidaysDB();
+  const dayShorts = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  const rows = [];
+  students.forEach(s => {
+    let pCount = 0;
+    let workingDays = 0;
+    const rowObj = {
+      "Roll No": s.id,
+      "Student Name": s.name,
+      "Stream": s.stream
+    };
+
+    weekDates.forEach((dStr, idx) => {
+      const headerTitle = `${dayShorts[idx]} (${dStr.slice(5)})`;
+      if (holidays[dStr]) {
+        rowObj[headerTitle] = `H (${holidays[dStr]})`;
+      } else {
+        const st = (attDB[dStr] && attDB[dStr][s.id]) ? attDB[dStr][s.id] : '-';
+        rowObj[headerTitle] = st;
+        if (st === 'P') pCount++;
+        if (st === 'P' || st === 'A') workingDays++;
+      }
+    });
+
+    const pct = workingDays > 0 ? Math.round((pCount / workingDays) * 100) + '%' : '0%';
+    rowObj["Total Present"] = `${pCount} / ${workingDays}`;
+    rowObj["Weekly %"] = pct;
+    rows.push(rowObj);
+  });
+
+  const mon = weekDates[0];
+  const sat = weekDates[5];
+
+  if (typeof XLSX === 'undefined') {
+    let csv = Object.keys(rows[0]).join(',') + '\n';
+    rows.forEach(r => {
+      csv += Object.values(r).map(v => `"${v}"`).join(',') + '\n';
+    });
+    downloadBlobFile(csv, 'text/csv', `Class12_Weekly_Attendance_${mon}_to_${sat}.csv`);
+    return;
+  }
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "WeeklyAttendance");
+  XLSX.writeFile(wb, `Class12_Weekly_Attendance_${mon}_to_${sat}.xlsx`);
+}
+
+function printWeeklyAttendancePDF() {
+  const target = document.getElementById('weekly-report-date').value;
+  if (!target) { alert("Please select a date in the week."); return; }
+
+  const weekDates = getWeekMonToSatDates(target);
+  const attDB = getAttDB();
+  const holidays = getHolidaysDB();
+  const dayShorts = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  const printArea = document.getElementById('print-section');
+  printArea.innerHTML = '';
+
+  let tableHtml = `
+    <div style="padding:20px; font-family:sans-serif; color:#000; background:#fff;">
+      <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:8px; margin-bottom:12px;">
+        <h2 style="margin:0; font-size:18px;">CLASS 12th WEEKLY ATTENDANCE REGISTER</h2>
+        <p style="margin:4px 0 0; font-size:13px;">Class Teacher: Mr. Aksham Parmar • Week Range: <b>${weekDates[0]} to ${weekDates[5]}</b></p>
+      </div>
+      <table border="1" cellpadding="6" cellspacing="0" style="width:100%; border-collapse:collapse; font-size:11px; text-align:center;">
+        <thead>
+          <tr style="background:#f1f5f9;">
+            <th style="width:35px;">Roll</th>
+            <th style="text-align:left; padding-left:8px;">Student Name</th>
+            <th style="width:65px;">Stream</th>
+            ${weekDates.map((d, i) => `<th>${dayShorts[i]}<br><span style="font-size:9px; font-weight:normal;">${d.slice(5)}</span></th>`).join('')}
+            <th>Present</th>
+            <th>%</th>
+          </tr>
+        </thead>
+        <tbody>
+  `;
+
+  students.forEach(s => {
+    let p = 0;
+    let working = 0;
+    const dayCells = weekDates.map(dStr => {
+      if (holidays[dStr]) {
+        return `<td style="color:#d97706; font-weight:bold; font-size:10px;">H</td>`;
+      }
+      const st = (attDB[dStr] && attDB[dStr][s.id]) ? attDB[dStr][s.id] : '-';
+      if (st === 'P') p++;
+      if (st === 'P' || st === 'A') working++;
+      const color = st === 'P' ? '#16a34a' : (st === 'A' ? '#dc2626' : '#64748b');
+      return `<td style="font-weight:bold; color:${color};">${st}</td>`;
+    }).join('');
+
+    const pct = working > 0 ? Math.round((p / working) * 100) : 0;
+    tableHtml += `
+      <tr>
+        <td><b>${s.id}</b></td>
+        <td style="text-align:left; padding-left:8px; font-weight:600;">${s.name}</td>
+        <td>${s.stream}</td>
+        ${dayCells}
+        <td><b>${p}/${working}</b></td>
+        <td style="font-weight:bold; color:${pct >= 75 ? '#16a34a' : '#dc2626'};">${pct}%</td>
+      </tr>
+    `;
+  });
+
+  tableHtml += `
+        </tbody>
+      </table>
+      <div style="margin-top:25px; display:flex; justify-content:space-between; font-size:12px;">
+        <div><b>Class Teacher Signature:</b> Mr. Aksham Parmar</div>
+        <div><b>Principal / Checker Signature:</b> ____________________</div>
+      </div>
+    </div>
+  `;
+
+  printArea.innerHTML = tableHtml;
+  window.print();
+}
+// // BULLETPROOF BATCH WHATSAPP BLAST RUNNER
+// ------------------------------------------------------------------
+let blastQueue = [];
+let blastCurIdx = 0;
+let blastActiveType = '';
+
+function executeAbsenteeBlast() {
+  const d = document.getElementById('att-date').value;
+  const dispDate = formatDateDisplay(d);
+
+  blastQueue = students.filter(s => curDateAtt[s.id] === 'A').map(s => {
+    const msg = 
+`📢 *ABSENCE ALERT / अनुपस्थिति सूचना*
+
+Dear Parent,
+Your ward *${s.name}* was marked *ABSENT* in ${getActiveClassObj().name} on *${dispDate}*.
+
+प्रिय अभिभावक,
+आपका बच्चा *${s.name}* आज दिनांक *${dispDate}* को ${getActiveClassObj().name} में *अनुपस्थित (ABSENT)* रहा है।
+
+—
+Class Teacher: *${getActiveClassObj().classTeacher || 'Not Assigned'}*`;
+    return { id: s.id, name: s.name, phone: s.phone, url: `https://wa.me/91${s.phone}?text=${encodeURIComponent(msg)}`, sent: false };
+  });
+
+  if (blastQueue.length === 0) {
+    alert("No absentees marked for today!");
+    return;
+  }
+
+  launchBlastRunner("Absence Alert Blast");
+}
+
+function executeFeeReminderBlast() {
+  const fees = getFeesDB();
+  const pendingList = students.filter(s => fees[s.id] && fees[s.id].status === 'Pending' && Number(fees[s.id].amount) > 0);
+
+  if (pendingList.length === 0) {
+    alert("Zero pending fees! All students are clear.");
+    return;
+  }
+
+  blastQueue = pendingList.map(s => {
+    const f = fees[s.id];
+    const hindiMsg = 
+`📢 *फीस बकाया सूचना (FEE REMINDER)*
+
+सादर अभिवादन,
+प्रिय अभिभावक,
+सूचित किया जाता है कि आपके बच्चे *${s.name}* (कक्षा 12वीं) की विद्यालय शुल्क (School Fee) *₹${Number(f.amount).toLocaleString('en-IN')}* बकाया है।
+
+कृपया समय पर बकाया शुल्क जमा कराने का कष्ट करें। यदि आप शुल्क जमा करा चुके हैं तो कृपया इस संदेश को अनदेखा करें।
+
+धन्यवाद।
+—
+कक्षा अध्यापक: *${getActiveClassObj().classTeacher || 'Not Assigned'}*`;
+
+    return { id: s.id, name: s.name, phone: s.phone, url: `https://wa.me/91${s.phone}?text=${encodeURIComponent(hindiMsg)}`, sent: false };
+  });
+
+  launchBlastRunner("Fee Reminder Blast");
+}
+
+function executePtmNoticeBlast() {
+  const rawDate = document.getElementById('ptm-date-input').value;
+  if (!rawDate) {
+    alert("Please select the PTM date!");
+    return;
+  }
+  const ptmDate = formatDateDisplay(rawDate);
+  const ptmTime = document.getElementById('ptm-time-input').value.trim();
+  const ptmVenue = document.getElementById('ptm-venue-input').value.trim();
+
+  blastQueue = students.map(s => {
+    const ptmMsg = 
+`📢 *अभिभावक-शिक्षक बैठक (PTM) सूचना*
+
+सादर अभिवादन,
+प्रिय अभिभावक,
+सूचित किया जाता है कि कक्षा 12वीं की अभिभावक-शिक्षक बैठक (PTM) दिनांक *${ptmDate}* को प्रातः *${ptmTime}* बजे आयोजित की जा रही है।
+
+स्थान: *${ptmVenue}*
+
+कृपया अपने बच्चे *${s.name}* की शैक्षणिक प्रगति, उपस्थिति एवं परीक्षा परिणामों पर चर्चा हेतु समय पर उपस्थित होने का कष्ट करें।
+
+धन्यवाद।
+—
+कक्षा अध्यापक: *श्री अक्षम परमार*
+*कक्षा 12वीं*`;
+
+    return { id: s.id, name: s.name, phone: s.phone, url: `https://wa.me/91${s.phone}?text=${encodeURIComponent(ptmMsg)}`, sent: false };
+  });
+
+  launchBlastRunner("PTM Meeting Notice Blast");
+}
+
+function launchBlastRunner(typeTitle) {
+  blastActiveType = typeTitle;
+  blastCurIdx = 0;
+  document.getElementById('blast-runner-title').innerText = `⚡ ${typeTitle}`;
+  document.getElementById('blast-runner-modal').classList.add('active');
+  renderBlastRunnerUI();
+}
+
+function renderBlastRunnerUI() {
+  const total = blastQueue.length;
+  const progressText = document.getElementById('blast-progress-text');
+  const progressBar = document.getElementById('blast-progress-bar');
+  const actionCard = document.getElementById('blast-action-card');
+  const queueList = document.getElementById('blast-queue-items');
+
+  if (blastCurIdx >= total) {
+    // Finished all!
+    progressText.innerText = `Completed (${total}/${total})! 🎉`;
+    progressBar.style.width = '100%';
+    actionCard.innerHTML = `
+      <div style="font-size:2rem; margin-bottom:8px;">✅</div>
+      <h3 style="color:#34d399; margin-bottom:6px;">All Messages Sent!</h3>
+      <p style="font-size:0.8rem; color:#9ca3af; margin-bottom:14px;">All ${total} notifications have been dispatched.</p>
+      <button class="btn btn-primary btn-full" onclick="closeBlastRunner()">Done & Close</button>
+    `;
+    queueList.innerHTML = blastQueue.map(item => `
+      <div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #1f2937; font-size:0.78rem;">
+        <span style="color:#e2e8f0;">${item.name}</span>
+        <span style="color:#34d399; font-weight:700;">Sent ✅</span>
+      </div>
+    `).join('');
+    return;
+  }
+
+  const curr = blastQueue[blastCurIdx];
+  progressText.innerText = `${blastCurIdx + 1} of ${total}`;
+  const pct = Math.round((blastCurIdx / total) * 100);
+  progressBar.style.width = pct + '%';
+
+  actionCard.innerHTML = `
+    <div style="font-size:0.78rem; color:#9ca3af; text-transform:uppercase; letter-spacing:0.5px;">Ready to Send (${blastCurIdx + 1}/${total})</div>
+    <h2 style="font-size:1.22rem; font-weight:700; color:#fff; margin:4px 0;">${curr.name}</h2>
+    <p style="font-size:0.85rem; color:#93c5fd; margin-bottom:14px;">Parent Contact: ${curr.phone}</p>
+    
+    <a href="${curr.url}" target="_blank" onclick="advanceBlastQueue()" class="btn btn-wa btn-full" style="padding:14px; font-size:1rem; box-shadow: 0 4px 14px rgba(37,211,102,0.4);">
+      📲 Open WhatsApp & Send (${curr.name}) ➔
+    </a>
+  `;
+
+  queueList.innerHTML = blastQueue.map((item, idx) => {
+    let stText = '<span style="color:#9ca3af;">Pending ⏳</span>';
+    if (idx < blastCurIdx) stText = '<span style="color:#34d399; font-weight:700;">Sent ✅</span>';
+    if (idx === blastCurIdx) stText = '<span style="color:#f59e0b; font-weight:700;">Sending Now ➔</span>';
+    return `
+      <div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #1f2937; font-size:0.78rem;">
+        <span style="color:${idx === blastCurIdx ? '#fff' : '#cbd5e1'}; font-weight:${idx === blastCurIdx ? '700' : '500'};">${idx + 1}. ${item.name}</span>
+        ${stText}
+      </div>
+    `;
+  }).join('');
+}
+
+function advanceBlastQueue() {
+  blastQueue[blastCurIdx].sent = true;
+  blastCurIdx++;
+  // Update state so when teacher returns from WhatsApp, the next student is automatically primed!
+  setTimeout(() => {
+    renderBlastRunnerUI();
+  }, 400);
+}
+
+function closeBlastRunner() {
+  document.getElementById('blast-runner-modal').classList.remove('active');
+}
+
+// ------------------------------------------------------------------
+// 2. SUMMARY & ATTENDANCE EXPORT
+// ------------------------------------------------------------------
+function renderSummaryView() {
+  const db = getAttDB();
+  const holidays = getHolidaysDB();
+  const allDates = Object.keys(db).sort();
+  const workingDates = allDates.filter(d => !holidays[d]);
+  const holidayCount = allDates.length - workingDates.length;
+  document.getElementById('sessions-held-stat').innerText = holidayCount > 0
+    ? `${workingDates.length} Working Days (${holidayCount} Holidays)`
+    : `Total: ${workingDates.length} sessions`;
+
+  const tbody = document.getElementById('summary-table-body');
+  tbody.innerHTML = '';
+
+  students.forEach(s => {
+    let p = 0;
+    workingDates.forEach(d => { if (db[d] && db[d][s.id] === 'P') p++; });
+    const pct = workingDates.length > 0 ? Math.round((p / workingDates.length) * 100) : 0;
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${s.id}</td>
+      <td style="font-weight:600; color:#60a5fa; cursor:pointer;" onclick="openStudentDossier(${s.id})">${s.name} ↗</td>
+      <td>${getStreamBadge(s.stream)}</td>
+      <td>${p} / ${workingDates.length}</td>
+      <td><span style="color:${pct >= 75 ? '#34d399' : '#f87171'}; font-weight:700;">${pct}%</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function exportAttendanceCSV() {
+  const db = getAttDB();
+  const dates = Object.keys(db).sort();
+  if (dates.length === 0) { alert("No attendance logged yet."); return; }
+
+  let csv = 'Roll,Student Name,Stream,Phone,' + dates.join(',') + ',Total Present,Percentage\n';
+  students.forEach(s => {
+    let row = [s.id, `"${s.name}"`, s.stream, s.phone];
+    const holidays = getHolidaysDB();
+    let p = 0;
+    let workingDays = 0;
+    dates.forEach(d => {
+      const st = holidays[d] ? ('H (' + holidays[d] + ')') : ((db[d] && db[d][s.id]) ? db[d][s.id] : '-');
+      if (!holidays[d] && (st === 'P' || st === 'A')) workingDays++;
+      if (st === 'P') p++;
+      row.push(st);
+    });
+    const pct = workingDays > 0 ? Math.round((p / workingDays) * 100) + '%' : '0%';
+    row.push(p);
+    row.push(pct);
+    csv += row.join(',') + '\n';
+  });
+
+  downloadBlobFile(csv, 'text/csv', 'Class12_Attendance_Register.csv');
+}
+
+// ------------------------------------------------------------------
+// 3. MARKS & PROGRESSION (EXCEL EXPORT & PRINTABLE PDF CARDS)
+// ------------------------------------------------------------------
+function parseMarkNum(val) {
+  if (val === undefined || val === null || val === '') return 0;
+  if (String(val).toUpperCase().includes('AB')) return 0;
+  const num = parseFloat(String(val).replace(/[^0-9.]/g, ''));
+  return isNaN(num) ? 0 : num;
+}
+
+function parseMarkNum(val) {
+  if (val === undefined || val === null || val === '') return 0;
+  if (String(val).toUpperCase().includes('AB')) return 0;
+  const num = parseFloat(String(val).replace(/[^0-9.]/g, ''));
+  return isNaN(num) ? 0 : num;
+}
+
+function renderMarksInputs() {
+  const term = document.getElementById('marks-exam-term').value;
+  const db = getMarksDB();
+  const termData = db[term] || {};
+  const container = document.getElementById('marks-inputs-container');
+  container.innerHTML = '';
+
+  students.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const m = termData[s.id] || {};
+
+    if (s.stream === 'PCM') {
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+          <div style="font-weight:700; color:#fff;">${s.id}. ${s.name}</div>
+          ${getStreamBadge(s.stream)}
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:8px;">
+          <div class="form-group"><label>Physics Th (/70)</label><input type="text" id="m_${s.id}_phy_th" class="form-control" value="${m.phy_th !== undefined ? m.phy_th : ''}" placeholder="Max 70"></div>
+          <div class="form-group"><label>Physics Pr (/30)</label><input type="text" id="m_${s.id}_phy_pr" class="form-control" value="${m.phy_pr !== undefined ? m.phy_pr : ''}" placeholder="Max 30"></div>
+          <div class="form-group"><label>Chemistry Th (/70)</label><input type="text" id="m_${s.id}_chem_th" class="form-control" value="${m.chem_th !== undefined ? m.chem_th : ''}" placeholder="Max 70"></div>
+          <div class="form-group"><label>Chemistry Pr (/30)</label><input type="text" id="m_${s.id}_chem_pr" class="form-control" value="${m.chem_pr !== undefined ? m.chem_pr : ''}" placeholder="Max 30"></div>
+          <div class="form-group" style="grid-column: span 2;"><label style="color:#38bdf8;">Mathematics (/100)</label><input type="text" id="m_${s.id}_math" class="form-control" value="${m.math !== undefined ? m.math : ''}" placeholder="Max 100" style="border-color: rgba(14,165,233,0.5);"></div>
+          <div class="form-group"><label>Hindi (/100)</label><input type="text" id="m_${s.id}_hin" class="form-control" value="${m.hin !== undefined ? m.hin : ''}" placeholder="Max 100"></div>
+          <div class="form-group"><label>English (/100)</label><input type="text" id="m_${s.id}_eng" class="form-control" value="${m.eng !== undefined ? m.eng : ''}" placeholder="Max 100"></div>
+        </div>
+      `;
+    } else if (s.stream === 'PCB') {
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+          <div style="font-weight:700; color:#fff;">${s.id}. ${s.name}</div>
+          ${getStreamBadge(s.stream)}
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:8px;">
+          <div class="form-group"><label>Physics Th (/70)</label><input type="text" id="m_${s.id}_phy_th" class="form-control" value="${m.phy_th !== undefined ? m.phy_th : ''}" placeholder="Max 70"></div>
+          <div class="form-group"><label>Physics Pr (/30)</label><input type="text" id="m_${s.id}_phy_pr" class="form-control" value="${m.phy_pr !== undefined ? m.phy_pr : ''}" placeholder="Max 30"></div>
+          <div class="form-group"><label>Chemistry Th (/70)</label><input type="text" id="m_${s.id}_chem_th" class="form-control" value="${m.chem_th !== undefined ? m.chem_th : ''}" placeholder="Max 70"></div>
+          <div class="form-group"><label>Chemistry Pr (/30)</label><input type="text" id="m_${s.id}_chem_pr" class="form-control" value="${m.chem_pr !== undefined ? m.chem_pr : ''}" placeholder="Max 30"></div>
+          <div class="form-group"><label style="color:#34d399;">Biology Th (/70)</label><input type="text" id="m_${s.id}_bio_th" class="form-control" value="${m.bio_th !== undefined ? m.bio_th : ''}" placeholder="Max 70"></div>
+          <div class="form-group"><label style="color:#34d399;">Biology Pr (/30)</label><input type="text" id="m_${s.id}_bio_pr" class="form-control" value="${m.bio_pr !== undefined ? m.bio_pr : ''}" placeholder="Max 30"></div>
+          <div class="form-group"><label>Hindi (/100)</label><input type="text" id="m_${s.id}_hin" class="form-control" value="${m.hin !== undefined ? m.hin : ''}" placeholder="Max 100"></div>
+          <div class="form-group"><label>English (/100)</label><input type="text" id="m_${s.id}_eng" class="form-control" value="${m.eng !== undefined ? m.eng : ''}" placeholder="Max 100"></div>
+        </div>
+      `;
+    } else {
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+          <div style="font-weight:700; color:#fff;">${s.id}. ${s.name}</div>
+          ${getStreamBadge(s.stream)}
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:8px;">
+          <div class="form-group"><label>Accountancy Th (/80)</label><input type="text" id="m_${s.id}_acc_th" class="form-control" value="${m.acc_th !== undefined ? m.acc_th : ''}" placeholder="Max 80"></div>
+          <div class="form-group"><label>Accountancy Pr (/20)</label><input type="text" id="m_${s.id}_acc_pr" class="form-control" value="${m.acc_pr !== undefined ? m.acc_pr : ''}" placeholder="Max 20"></div>
+          <div class="form-group"><label>BST Th (/80)</label><input type="text" id="m_${s.id}_bst_th" class="form-control" value="${m.bst_th !== undefined ? m.bst_th : ''}" placeholder="Max 80"></div>
+          <div class="form-group"><label>BST Pr (/20)</label><input type="text" id="m_${s.id}_bst_pr" class="form-control" value="${m.bst_pr !== undefined ? m.bst_pr : ''}" placeholder="Max 20"></div>
+          <div class="form-group"><label>Economics Th (/80)</label><input type="text" id="m_${s.id}_eco_th" class="form-control" value="${m.eco_th !== undefined ? m.eco_th : ''}" placeholder="Max 80"></div>
+          <div class="form-group"><label>Economics Pr (/20)</label><input type="text" id="m_${s.id}_eco_pr" class="form-control" value="${m.eco_pr !== undefined ? m.eco_pr : ''}" placeholder="Max 20"></div>
+          <div class="form-group"><label>Hindi (/100)</label><input type="text" id="m_${s.id}_hin" class="form-control" value="${m.hin !== undefined ? m.hin : ''}" placeholder="Max 100"></div>
+          <div class="form-group"><label>English (/100)</label><input type="text" id="m_${s.id}_eng" class="form-control" value="${m.eng !== undefined ? m.eng : ''}" placeholder="Max 100"></div>
+        </div>
+      `;
+    }
+    container.appendChild(card);
+  });
+}
+
+function saveMarksData() {
+  const term = document.getElementById('marks-exam-term').value;
+  const db = getMarksDB();
+  db[term] = db[term] || {};
+
+  students.forEach(s => {
+    if (s.stream === 'PCM') {
+      db[term][s.id] = {
+        phy_th: document.getElementById(`m_${s.id}_phy_th`).value,
+        phy_pr: document.getElementById(`m_${s.id}_phy_pr`).value,
+        chem_th: document.getElementById(`m_${s.id}_chem_th`).value,
+        chem_pr: document.getElementById(`m_${s.id}_chem_pr`).value,
+        math: document.getElementById(`m_${s.id}_math`).value,
+        hin: document.getElementById(`m_${s.id}_hin`).value,
+        eng: document.getElementById(`m_${s.id}_eng`).value
+      };
+    } else if (s.stream === 'PCB') {
+      db[term][s.id] = {
+        phy_th: document.getElementById(`m_${s.id}_phy_th`).value,
+        phy_pr: document.getElementById(`m_${s.id}_phy_pr`).value,
+        chem_th: document.getElementById(`m_${s.id}_chem_th`).value,
+        chem_pr: document.getElementById(`m_${s.id}_chem_pr`).value,
+        bio_th: document.getElementById(`m_${s.id}_bio_th`).value,
+        bio_pr: document.getElementById(`m_${s.id}_bio_pr`).value,
+        hin: document.getElementById(`m_${s.id}_hin`).value,
+        eng: document.getElementById(`m_${s.id}_eng`).value
+      };
+    } else {
+      db[term][s.id] = {
+        acc_th: document.getElementById(`m_${s.id}_acc_th`).value,
+        acc_pr: document.getElementById(`m_${s.id}_acc_pr`).value,
+        bst_th: document.getElementById(`m_${s.id}_bst_th`).value,
+        bst_pr: document.getElementById(`m_${s.id}_bst_pr`).value,
+        eco_th: document.getElementById(`m_${s.id}_eco_th`).value,
+        eco_pr: document.getElementById(`m_${s.id}_eco_pr`).value,
+        hin: document.getElementById(`m_${s.id}_hin`).value,
+        eng: document.getElementById(`m_${s.id}_eng`).value
+      };
+    }
+  });
+
+  saveMarksDB(db);
+  showToast("Marks data saved successfully!");
+}
+
+function exportMarksProgressionExcel() {
+  const marksDB = getMarksDB();
+  const rows = [];
+
+  ['Quarterly', 'HalfYearly', 'PreBoard'].forEach(exam => {
+    const examData = marksDB[exam] || {};
+    students.forEach(s => {
+      const m = examData[s.id] || null;
+      if (!m || Object.keys(m).length === 0) {
+        rows.push({
+          "Exam Term": exam,
+          "Roll No": s.id,
+          "Student Name": s.name,
+          "Stream": s.stream,
+          "Subject 1": "-",
+          "Subject 2": "-",
+          "Subject 3 (Math/Bio/Eco)": "-",
+          "Hindi": "-",
+          "English": "-",
+          "Grand Total (/500)": "-",
+          "Percentage": "Pending"
+        });
+        return;
+      }
+
+      if (s.stream === 'PCM') {
+        const pTot = parseMarkNum(m.phy_th) + parseMarkNum(m.phy_pr);
+        const cTot = parseMarkNum(m.chem_th) + parseMarkNum(m.chem_pr);
+        const mTot = parseMarkNum(m.math);
+        const grandTot = pTot + cTot + mTot + parseMarkNum(m.hin) + parseMarkNum(m.eng);
+        const pct = (grandTot / 5).toFixed(1);
+
+        rows.push({
+          "Exam Term": exam,
+          "Roll No": s.id,
+          "Student Name": s.name,
+          "Stream": "PCM (Maths)",
+          "Subject 1": `Physics: Th ${m.phy_th||0} + Pr ${m.phy_pr||0} = ${pTot}`,
+          "Subject 2": `Chemistry: Th ${m.chem_th||0} + Pr ${m.chem_pr||0} = ${cTot}`,
+          "Subject 3 (Math/Bio/Eco)": `Maths: ${m.math||0}`,
+          "Hindi": m.hin !== undefined ? m.hin : "-",
+          "English": m.eng !== undefined ? m.eng : "-",
+          "Grand Total (/500)": grandTot,
+          "Percentage": pct + '%'
+        });
+      } else if (s.stream === 'PCB') {
+        const pTot = parseMarkNum(m.phy_th) + parseMarkNum(m.phy_pr);
+        const cTot = parseMarkNum(m.chem_th) + parseMarkNum(m.chem_pr);
+        const bTot = parseMarkNum(m.bio_th) + parseMarkNum(m.bio_pr);
+        const grandTot = pTot + cTot + bTot + parseMarkNum(m.hin) + parseMarkNum(m.eng);
+        const pct = (grandTot / 5).toFixed(1);
+
+        rows.push({
+          "Exam Term": exam,
+          "Roll No": s.id,
+          "Student Name": s.name,
+          "Stream": "PCB (Biology)",
+          "Subject 1": `Physics: Th ${m.phy_th||0} + Pr ${m.phy_pr||0} = ${pTot}`,
+          "Subject 2": `Chemistry: Th ${m.chem_th||0} + Pr ${m.chem_pr||0} = ${cTot}`,
+          "Subject 3 (Math/Bio/Eco)": `Biology: Th ${m.bio_th||0} + Pr ${m.bio_pr||0} = ${bTot}`,
+          "Hindi": m.hin !== undefined ? m.hin : "-",
+          "English": m.eng !== undefined ? m.eng : "-",
+          "Grand Total (/500)": grandTot,
+          "Percentage": pct + '%'
+        });
+      } else {
+        const aTot = parseMarkNum(m.acc_th) + parseMarkNum(m.acc_pr);
+        const bTot = parseMarkNum(m.bst_th) + parseMarkNum(m.bst_pr);
+        const eTot = parseMarkNum(m.eco_th) + parseMarkNum(m.eco_pr);
+        const grandTot = aTot + bTot + eTot + parseMarkNum(m.hin) + parseMarkNum(m.eng);
+        const pct = (grandTot / 5).toFixed(1);
+
+        rows.push({
+          "Exam Term": exam,
+          "Roll No": s.id,
+          "Student Name": s.name,
+          "Stream": "Commerce",
+          "Subject 1": `Accountancy: Th ${m.acc_th||0} + Pr ${m.acc_pr||0} = ${aTot}`,
+          "Subject 2": `BST: Th ${m.bst_th||0} + Pr ${m.bst_pr||0} = ${bTot}`,
+          "Subject 3 (Math/Bio/Eco)": `Economics: Th ${m.eco_th||0} + Pr ${m.eco_pr||0} = ${eTot}`,
+          "Hindi": m.hin !== undefined ? m.hin : "-",
+          "English": m.eng !== undefined ? m.eng : "-",
+          "Grand Total (/500)": grandTot,
+          "Percentage": pct + '%'
+        });
+      }
+    });
+  });
+
+  if (typeof XLSX === 'undefined') {
+    let csv = 'Exam Term,Roll No,Student Name,Stream,Subject 1,Subject 2,Subject 3,Hindi,English,Grand Total (/500),Percentage\n';
+    rows.forEach(r => {
+      csv += Object.values(r).map(v => `"${v}"`).join(',') + '\n';
+    });
+    downloadBlobFile(csv, 'text/csv', 'Class12_Marks_Progression.csv');
+    return;
+  }
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "MarksProgression");
+  XLSX.writeFile(wb, "Class12_Marks_Progression.xlsx");
+}
+
+function printReportCardsPDF() {
+  const marksDB = getMarksDB();
+  const attDB = getAttDB();
+  const dates = Object.keys(attDB);
+  const printArea = document.getElementById('print-section');
+  printArea.innerHTML = '';
+
+  students.forEach(s => {
+    let p = 0;
+    dates.forEach(d => { if (attDB[d] && attDB[d][s.id] === 'P') p++; });
+    const attPct = dates.length > 0 ? Math.round((p / dates.length) * 100) : 0;
+
+    let cardHtml = `
+      <div class="report-card-print" style="border:2px solid #000; padding:20px; font-family:sans-serif; margin-bottom:30px;">
+        <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:10px; margin-bottom:15px;">
+          <h2 style="margin:0;">STUDENT ACADEMIC PROGRESSION DOSSIER</h2>
+          <p style="margin:4px 0 0; font-size:14px;">Class 12th • Class Teacher: Mr. Aksham Parmar</p>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:15px; font-size:14px;">
+          <div><b>Roll No:</b> ${s.id} | <b>Name:</b> ${s.name}</div>
+          <div><b>Stream:</b> ${s.stream} | <b>Attendance:</b> ${attPct}% (${p}/${dates.length})</div>
+        </div>
+        <table border="1" cellpadding="6" cellspacing="0" style="width:100%; border-collapse:collapse; text-align:center; font-size:13px;">
+          <thead>
+            <tr style="background:#eee;">
+              <th>Examination</th>
+              <th>Subject 1</th>
+              <th>Subject 2</th>
+              <th>Subject 3</th>
+              <th>Hindi</th>
+              <th>English</th>
+              <th>Total (/500)</th>
+              <th>%</th>
+            </tr>
+          </thead>
+          <tbody>
+    `;
+
+    ['Quarterly', 'HalfYearly', 'PreBoard'].forEach(exam => {
+      const m = (marksDB[exam] && marksDB[exam][s.id]) ? marksDB[exam][s.id] : null;
+      if (!m || Object.keys(m).length === 0) {
+        cardHtml += `
+          <tr>
+            <td><b>${exam}</b></td>
+            <td colspan="7" style="color:#666; font-style:italic;">Pending / Not Yet Conducted</td>
+          </tr>
+        `;
+        return;
+      }
+
+      if (s.stream === 'PCM') {
+        const pTot = parseMarkNum(m.phy_th) + parseMarkNum(m.phy_pr);
+        const cTot = parseMarkNum(m.chem_th) + parseMarkNum(m.chem_pr);
+        const mTot = parseMarkNum(m.math);
+        const gTot = pTot + cTot + mTot + parseMarkNum(m.hin) + parseMarkNum(m.eng);
+        cardHtml += `
+          <tr>
+            <td><b>${exam}</b></td>
+            <td>Phy: ${pTot}</td>
+            <td>Chem: ${cTot}</td>
+            <td>Math: ${mTot}</td>
+            <td>${m.hin !== undefined ? m.hin : '-'}</td>
+            <td>${m.eng !== undefined ? m.eng : '-'}</td>
+            <td><b>${gTot}</b></td>
+            <td><b>${(gTot/5).toFixed(1)}%</b></td>
+          </tr>
+        `;
+      } else if (s.stream === 'PCB') {
+        const pTot = parseMarkNum(m.phy_th) + parseMarkNum(m.phy_pr);
+        const cTot = parseMarkNum(m.chem_th) + parseMarkNum(m.chem_pr);
+        const bTot = parseMarkNum(m.bio_th) + parseMarkNum(m.bio_pr);
+        const gTot = pTot + cTot + bTot + parseMarkNum(m.hin) + parseMarkNum(m.eng);
+        cardHtml += `
+          <tr>
+            <td><b>${exam}</b></td>
+            <td>Phy: ${pTot}</td>
+            <td>Chem: ${cTot}</td>
+            <td>Bio: ${bTot}</td>
+            <td>${m.hin !== undefined ? m.hin : '-'}</td>
+            <td>${m.eng !== undefined ? m.eng : '-'}</td>
+            <td><b>${gTot}</b></td>
+            <td><b>${(gTot/5).toFixed(1)}%</b></td>
+          </tr>
+        `;
+      } else {
+        const aTot = parseMarkNum(m.acc_th) + parseMarkNum(m.acc_pr);
+        const bTot = parseMarkNum(m.bst_th) + parseMarkNum(m.bst_pr);
+        const eTot = parseMarkNum(m.eco_th) + parseMarkNum(m.eco_pr);
+        const gTot = aTot + bTot + eTot + parseMarkNum(m.hin) + parseMarkNum(m.eng);
+        cardHtml += `
+          <tr>
+            <td><b>${exam}</b></td>
+            <td>Acc: ${aTot}</td>
+            <td>BST: ${bTot}</td>
+            <td>Eco: ${eTot}</td>
+            <td>${m.hin !== undefined ? m.hin : '-'}</td>
+            <td>${m.eng !== undefined ? m.eng : '-'}</td>
+            <td><b>${gTot}</b></td>
+            <td><b>${(gTot/5).toFixed(1)}%</b></td>
+          </tr>
+        `;
+      }
+    });
+
+    cardHtml += `
+          </tbody>
+        </table>
+        <div style="margin-top:20px; display:flex; justify-content:space-between; font-size:13px;">
+          <div>Class Teacher Signature</div>
+          <div>Principal Signature</div>
+        </div>
+      </div>
+    `;
+    printArea.innerHTML += cardHtml;
+  });
+
+  window.print();
+}
+
+// ------------------------------------------------------------------
+// 4. FEE MANAGEMENT & HINDI BLAST
+// ------------------------------------------------------------------
+function renderFeesView() {
+  const fees = getFeesDB();
+  const container = document.getElementById('fee-list-container');
+  container.innerHTML = '';
+  let pendingCount = 0;
+  let totalDuesSum = 0;
+
+  students.forEach(s => {
+    const f = fees[s.id] || { status: 'Pending', amount: 0, prv_bal: 0, oct: 0, nov: 0, total: 0, paid: 0, remarks: '' };
+    const netDue = Number(f.amount) || 0;
+    const isP = (f.status === 'Pending' && netDue > 0);
+    if (isP) {
+      pendingCount++;
+      totalDuesSum += netDue;
+    }
+
+    const badgeText = isP
+      ? `Pending • ₹${netDue.toLocaleString('en-IN')}`
+      : (netDue < 0 ? `Paid (Advance ₹${Math.abs(netDue).toLocaleString('en-IN')})` : `Paid • ₹0`);
+
+    const div = document.createElement('div');
+    div.className = 'student-item';
+    div.style.flexDirection = 'column';
+    div.style.alignItems = 'stretch';
+    div.style.gap = '8px';
+    div.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+        <div>
+          <div class="s-name">${s.id}. ${s.name}</div>
+          <div class="s-sub">${s.father} • ${s.phone}</div>
+          <div style="margin-top:4px;">${getStreamBadge(s.stream)}</div>
+        </div>
+        <div style="text-align:right;">
+          <span class="tag" style="background:${isP ? 'rgba(239, 68, 68, 0.2); color:#f87171;' : 'rgba(16, 185, 129, 0.2); color:#34d399;'}; font-size:0.8rem;">
+            ${badgeText}
+          </span>
+        </div>
+      </div>
+
+      <!-- Fee Breakdown from School Register (Dec 2026) -->
+      <div style="background:#0f172a; border-radius:8px; padding:8px 10px; font-size:0.75rem; color:#cbd5e1; display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; text-align:center;">
+        <div><span style="color:#94a3b8; display:block; font-size:0.7rem;">Prv. Bal:</span> <b>₹${(f.prv_bal || 0).toLocaleString('en-IN')}</b></div>
+        <div><span style="color:#94a3b8; display:block; font-size:0.7rem;">Dec Fee:</span> <b>₹${(f.dec || 0).toLocaleString('en-IN')}</b></div>
+        <div><span style="color:#94a3b8; display:block; font-size:0.7rem;">Total:</span> <b>₹${(f.total !== undefined ? f.total : f.amount || 0).toLocaleString('en-IN')}</b></div>
+      </div>
+      ${(f.paid && Number(f.paid) > 0) ? `<div style="font-size:0.73rem; color:#34d399; background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.3); padding:4px 8px; border-radius:6px;">✅ Total: ₹${(f.total || 0).toLocaleString('en-IN')} • Paid: <b>₹${Number(f.paid).toLocaleString('en-IN')}</b> • Net Bal: <b>₹${netDue.toLocaleString('en-IN')}</b></div>` : ''}
+      ${f.remarks ? `<div style="font-size:0.72rem; color:#fde68a; background:rgba(245,158,11,0.1); border:1px dashed rgba(245,158,11,0.3); padding:4px 8px; border-radius:6px;">📝 Note: ${f.remarks}</div>` : ''}
+
+      <div style="display:flex; gap:6px; justify-content:flex-end; margin-top:2px;">
+        <button class="btn btn-dark btn-sm" onclick="promptEditFeeAmount(${s.id})">✏️ Edit Due</button>
+        <button class="btn ${isP ? 'btn-danger-subtle' : 'btn-success-subtle'} btn-sm" onclick="toggleStudentFee(${s.id})">
+          ${isP ? 'Mark Paid' : 'Mark Pending'}
+        </button>
+      </div>
+    `;
+    container.appendChild(div);
+  });
+
+  document.getElementById('fee-pending-metric').innerHTML = `<b>${pendingCount} of 17 students</b> have pending dues. Total Net Outstanding: <b style="color:#fbbf24;">₹${totalDuesSum.toLocaleString('en-IN')}</b>`;
+}
+
+function promptEditFeeAmount(id) {
+  const fees = getFeesDB();
+  const f = fees[id] || { status: 'Pending', amount: 0 };
+  const s = students.find(x => x.id === id);
+  const input = prompt(`Update Net Pending Balance for ${s.name}:`, f.amount);
+  if (input === null) return;
+  const newAmt = parseFloat(input.replace(/[^0-9.-]/g, ''));
+  if (!isNaN(newAmt)) {
+    fees[id].amount = newAmt;
+    fees[id].status = newAmt > 0 ? 'Pending' : 'Paid';
+    saveFeesDB(fees);
+    renderFeesView();
+    showToast(`Updated fee for ${s.name} to ₹${newAmt}`);
+  }
+}
+
+function toggleStudentFee(id) {
+  const fees = getFeesDB();
+  const cur = fees[id] || { status: 'Pending', amount: 0 };
+  fees[id].status = (cur.status === 'Pending') ? 'Paid' : 'Pending';
+  saveFeesDB(fees);
+  renderFeesView();
+}
+
+function exportFeesExcel() {
+  const fees = getFeesDB();
+  const data = students.map(s => {
+    const f = fees[s.id] || { status: 'Pending', amount: 0, prv_bal: 0, dec: 0, total: 0, paid: 0, remarks: '' };
+    return {
+      "S.No": s.id,
+      "Student Name": s.name,
+      "Father Name": s.father,
+      "Stream": s.stream,
+      "Contact No.": s.phone,
+      "Prv. Bal.": f.prv_bal || 0,
+      "Dec.": f.dec || 0,
+      "Total": f.total !== undefined ? f.total : (f.amount || 0),
+      "Paid": f.paid || 0,
+      "Bal. (Net Due)": f.amount || 0,
+      "Status": f.status,
+      "Remarks": f.remarks || ""
+    };
+  });
+
+  if (typeof XLSX === 'undefined') {
+    let csv = Object.keys(data[0]).join(',') + '\n';
+    data.forEach(r => {
+      csv += Object.values(r).map(v => `"${v}"`).join(',') + '\n';
+    });
+    downloadBlobFile(csv, 'text/csv', 'Class_12_Fee_Register_Dec_2026.csv');
+    return;
+  }
+
+  const ws = XLSX.utils.json_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Fee_Register");
+  XLSX.writeFile(wb, "Class_12_Fee_Register_Dec_2026.xlsx");
+}
+
+// ------------------------------------------------------------------
+// 5. SMART EXCEL AUTO-DETECT IMPORT (MARKS & FEES)
+// ------------------------------------------------------------------
+let stagedImport = { type: null, data: {} };
+
+function handleExcelFileUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const data = new Uint8Array(e.target.result);
+    const workbook = XLSX.read(data, { type: 'array' });
+    const firstSheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[firstSheetName];
+    const json = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+    processExcelData(json);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function processExcelData(matrix) {
+  if (!matrix || matrix.length < 2) {
+    alert("Empty or invalid Excel file.");
+    return;
+  }
+
+  let headerRowIdx = 0;
+  let headers = [];
+  for (let i = 0; i < Math.min(5, matrix.length); i++) {
+    const rowStr = (matrix[i] || []).join(' ').toLowerCase();
+    if (rowStr.includes('name') || rowStr.includes('roll') || rowStr.includes('fee') || rowStr.includes('physics') || rowStr.includes('marks')) {
+      headerRowIdx = i;
+      headers = matrix[i].map(h => String(h || '').trim().toLowerCase());
+      break;
+    }
+  }
+
+  const rows = matrix.slice(headerRowIdx + 1);
+  let detectedMarks = 0;
+  let detectedFees = 0;
+
+  const marksStaged = {};
+  const feesStaged = {};
+
+  rows.forEach(r => {
+    if (!r || r.length === 0) return;
+    
+    let matchedStudent = null;
+    r.forEach((val, cIdx) => {
+      const colHeader = headers[cIdx] || '';
+      if (!matchedStudent) {
+        if (colHeader.includes('roll') || colHeader.includes('s.no') || colHeader.includes('id')) {
+          matchedStudent = students.find(s => String(s.id) === String(val).trim());
+        }
+        if (!matchedStudent && (colHeader.includes('name') || colHeader.includes('student'))) {
+          const vStr = String(val).toLowerCase().trim();
+          matchedStudent = students.find(s => s.name.toLowerCase().includes(vStr) || vStr.includes(s.name.toLowerCase()));
+        }
+      }
+    });
+
+    if (!matchedStudent) return;
+
+    headers.forEach((h, colIdx) => {
+      const val = r[colIdx];
+      if (h.includes('fee') || h.includes('dues') || h.includes('status') || h.includes('amount')) {
+        const valStr = String(val).toLowerCase();
+        let status = valStr.includes('paid') ? 'Paid' : (valStr.includes('pend') ? 'Pending' : (Number(val) > 0 ? 'Pending' : 'Paid'));
+        let amt = Number(String(val).replace(/[^0-9]/g, '')) || 2500;
+        feesStaged[matchedStudent.id] = { status: status, amount: amt };
+        detectedFees++;
+      }
+
+      if (!marksStaged[matchedStudent.id]) marksStaged[matchedStudent.id] = {};
+      if (h.includes('phy') && !h.includes('pr')) marksStaged[matchedStudent.id].phy_th = val;
+      if (h.includes('phy') && h.includes('pr')) marksStaged[matchedStudent.id].phy_pr = val;
+      if (h.includes('chem') && !h.includes('pr')) marksStaged[matchedStudent.id].chem_th = val;
+      if (h.includes('chem') && h.includes('pr')) marksStaged[matchedStudent.id].chem_pr = val;
+      if (h.includes('bio') && !h.includes('pr')) marksStaged[matchedStudent.id].bio_th = val;
+      if (h.includes('bio') && h.includes('pr')) marksStaged[matchedStudent.id].bio_pr = val;
+      if (h.includes('acc')) marksStaged[matchedStudent.id].acc_th = val;
+      if (h.includes('bst')) marksStaged[matchedStudent.id].bst_th = val;
+      if (h.includes('eco')) marksStaged[matchedStudent.id].eco_th = val;
+      if (h.includes('hin')) marksStaged[matchedStudent.id].hin = val;
+      if (h.includes('eng')) marksStaged[matchedStudent.id].eng = val;
+    });
+
+    if (Object.keys(marksStaged[matchedStudent.id] || {}).length > 0) detectedMarks++;
+  });
+
+  stagedImport = { marks: marksStaged, fees: feesStaged };
+
+  const preview = document.getElementById('import-preview-card');
+  const feedback = document.getElementById('import-feedback');
+  preview.style.display = 'block';
+
+  feedback.innerHTML = `
+    ✅ <b>Successfully Parsed File:</b><br>
+    • Matched <b>${detectedMarks}</b> student marks records.<br>
+    • Matched <b>${detectedFees}</b> student fee status updates.<br>
+    Tap the button below to apply this data directly into your database.
+  `;
+}
+
+function confirmAndApplyExcelImport() {
+  if (stagedImport.fees && Object.keys(stagedImport.fees).length > 0) {
+    const curFees = getFeesDB();
+    Object.assign(curFees, stagedImport.fees);
+    saveFeesDB(curFees);
+  }
+
+  if (stagedImport.marks && Object.keys(stagedImport.marks).length > 0) {
+    const curMarks = getMarksDB();
+    const activeTerm = document.getElementById('marks-exam-term').value || 'Quarterly';
+    curMarks[activeTerm] = curMarks[activeTerm] || {};
+    Object.assign(curMarks[activeTerm], stagedImport.marks);
+    saveMarksDB(curMarks);
+  }
+
+  showToast("Excel data successfully synced into database!");
+  document.getElementById('import-preview-card').style.display = 'none';
+}
+
+// ------------------------------------------------------------------
+// 6. PROFILES & MODAL DOSSIER
+// ------------------------------------------------------------------
+function renderProfilesList() {
+  const container = document.getElementById('profile-cards-list');
+  container.innerHTML = '';
+  const attDB = getAttDB();
+  const dates = Object.keys(attDB);
+
+  students.forEach(s => {
+    let p = 0;
+    dates.forEach(d => { if (attDB[d] && attDB[d][s.id] === 'P') p++; });
+    const pct = dates.length > 0 ? Math.round((p / dates.length) * 100) : 0;
+
+    const el = document.createElement('div');
+    el.className = 'student-item card-student';
+    el.style.cursor = 'pointer';
+    el.onclick = () => openStudentDossier(s.id);
+    el.innerHTML = `
+      <div>
+        <div class="s-name">${s.id}. ${s.name}</div>
+        <div class="s-sub">${s.father} • ${s.phone}</div>
+        <div>${getStreamBadge(s.stream)}</div>
+      </div>
+      <div style="text-align:right;">
+        <span style="font-size:0.85rem; font-weight:700; color:${pct>=75?'#34d399':'#f87171'};">${pct}%</span>
+        <div style="font-size:0.75rem; color:#60a5fa; margin-top:2px;">View ➔</div>
+      </div>
+    `;
+    container.appendChild(el);
+  });
+}
+
+function openStudentDossier(id) {
+  const s = students.find(x => x.id === id);
+  if (!s) return;
+
+  document.getElementById('modal-name').innerText = `${s.id}. ${s.name}`;
+  document.getElementById('modal-sub').innerText = `${s.stream} • Father: ${s.father} • Phone: ${s.phone}`;
+
+  const attDB = getAttDB();
+  const holidays = getHolidaysDB();
+  const dates = Object.keys(attDB).sort().reverse();
+  let p = 0;
+  let workingDays = 0;
+  let absDates = [];
+  dates.forEach(d => {
+    if (holidays[d]) return;
+    if (attDB[d] && attDB[d][s.id] === 'P') { p++; workingDays++; }
+    else if (attDB[d] && attDB[d][s.id] === 'A') { workingDays++; absDates.push(formatDateDisplay(d)); }
+  });
+  const pct = workingDays > 0 ? Math.round((p / workingDays) * 100) : 0;
+
+  const fees = getFeesDB();
+  const f = fees[s.id] || { status: 'Pending', amount: 2500 };
+
+  const marksDB = getMarksDB();
+
+  let html = `
+    <div class="card" style="background:#0f172a; margin-bottom:10px;">
+      <div style="font-size:0.85rem; font-weight:700; color:#38bdf8; margin-bottom:4px;">📊 Attendance Performance</div>
+      <div style="font-size:0.82rem;">Overall: <b>${p} / ${workingDays} working days</b> (${pct}%)</div>
+      <div style="font-size:0.75rem; color:#f87171; margin-top:3px;">
+        ${absDates.length > 0 ? 'Recent absences: ' + absDates.slice(0, 4).join(', ') : 'No absences recorded!'}
+      </div>
+    </div>
+
+    <div class="card" style="background:#0f172a; margin-bottom:10px;">
+      <div style="font-size:0.85rem; font-weight:700; color:#fbbf24; margin-bottom:6px;">💳 Fee Status & Breakdown (Dec 2026)</div>
+      <div style="font-size:0.82rem; margin-bottom:6px;">
+        Status: <span class="tag" style="background:${(f.status === 'Pending' && Number(f.amount) > 0) ? 'rgba(239,68,68,0.2); color:#f87171;' : 'rgba(16,185,129,0.2); color:#34d399;'}; font-size:0.75rem;">${f.status}</span> 
+        Net Balance: <b>₹${(Number(f.amount) || 0).toLocaleString('en-IN')}</b>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:4px; font-size:0.75rem; text-align:center; background:#1e293b; padding:6px; border-radius:6px; margin-bottom:4px;">
+        <div>Prv: <b>₹${(f.prv_bal || 0).toLocaleString('en-IN')}</b></div>
+        <div>Dec: <b>₹${(f.dec || 0).toLocaleString('en-IN')}</b></div>
+        <div>Total: <b>₹${(f.total !== undefined ? f.total : f.amount || 0).toLocaleString('en-IN')}</b></div>
+      </div>
+      ${(f.paid && Number(f.paid) > 0) ? `<div style="font-size:0.72rem; color:#34d399; margin-bottom:3px;">✅ Paid: ₹${Number(f.paid).toLocaleString('en-IN')} (Out of ₹${(f.total || 0).toLocaleString('en-IN')})</div>` : ''}
+      ${f.remarks ? `<div style="font-size:0.72rem; color:#fde68a;">📝 Remarks: ${f.remarks}</div>` : ''}
+    </div>
+
+    <div class="card" style="background:#0f172a;">
+      <div style="font-size:0.85rem; font-weight:700; color:#a78bfa; margin-bottom:6px;">📝 Academic Exam Marks</div>
+  `;
+
+  ['Quarterly', 'HalfYearly', 'PreBoard'].forEach(exam => {
+    const m = (marksDB[exam] && marksDB[exam][s.id]) ? marksDB[exam][s.id] : null;
+    html += `<div style="border-bottom:1px dashed #374151; padding:6px 0;">
+      <div style="font-size:0.8rem; font-weight:700; color:#e2e8f0;">${exam} Exam</div>`;
+    if (!m) {
+      html += `<div style="font-size:0.75rem; color:var(--text-muted);">No marks entered yet.</div></div>`;
+      return;
+    }
+    if (s.stream === 'PCM') {
+      const pTot = parseMarkNum(m.phy_th) + parseMarkNum(m.phy_pr);
+      const cTot = parseMarkNum(m.chem_th) + parseMarkNum(m.chem_pr);
+      const mTot = parseMarkNum(m.math);
+      html += `<div style="font-size:0.75rem; display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:2px;">
+        <div>Physics: <b>${pTot}/100</b> (${m.phy_th||0}+${m.phy_pr||0})</div>
+        <div>Chemistry: <b>${cTot}/100</b> (${m.chem_th||0}+${m.chem_pr||0})</div>
+        <div style="color:#38bdf8;">Maths: <b>${mTot}/100</b></div>
+        <div>Hindi: <b>${m.hin !== undefined ? m.hin : '-'}/100</b></div>
+        <div>English: <b>${m.eng !== undefined ? m.eng : '-'}/100</b></div>
+      </div></div>`;
+    } else if (s.stream === 'PCB') {
+      const pTot = parseMarkNum(m.phy_th) + parseMarkNum(m.phy_pr);
+      const cTot = parseMarkNum(m.chem_th) + parseMarkNum(m.chem_pr);
+      const bTot = parseMarkNum(m.bio_th) + parseMarkNum(m.bio_pr);
+      html += `<div style="font-size:0.75rem; display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:2px;">
+        <div>Physics: <b>${pTot}/100</b> (${m.phy_th||0}+${m.phy_pr||0})</div>
+        <div>Chemistry: <b>${cTot}/100</b> (${m.chem_th||0}+${m.chem_pr||0})</div>
+        <div style="color:#34d399;">Biology: <b>${bTot}/100</b> (${m.bio_th||0}+${m.bio_pr||0})</div>
+        <div>Hindi: <b>${m.hin !== undefined ? m.hin : '-'}/100</b></div>
+        <div>English: <b>${m.eng !== undefined ? m.eng : '-'}/100</b></div>
+      </div></div>`;
+    } else {
+      const aTot = parseMarkNum(m.acc_th) + parseMarkNum(m.acc_pr);
+      const bTot = parseMarkNum(m.bst_th) + parseMarkNum(m.bst_pr);
+      const eTot = parseMarkNum(m.eco_th) + parseMarkNum(m.eco_pr);
+      html += `<div style="font-size:0.75rem; display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:2px;">
+        <div>Accountancy: <b>${aTot}/100</b> (${m.acc_th||0}+${m.acc_pr||0})</div>
+        <div>BST: <b>${bTot}/100</b> (${m.bst_th||0}+${m.bst_pr||0})</div>
+        <div>Economics: <b>${eTot}/100</b> (${m.eco_th||0}+${m.eco_pr||0})</div>
+        <div>Hindi: <b>${m.hin !== undefined ? m.hin : '-'}/100</b></div>
+        <div>English: <b>${m.eng !== undefined ? m.eng : '-'}/100</b></div>
+      </div></div>`;
+    }
+  });html += `</div>`;
+  document.getElementById('modal-content').innerHTML = html;
+  toggleModal(true);
+}
+
+function toggleModal(show) {
+  document.getElementById('profile-modal').classList.toggle('active', show);
+}
+
+function closeModal(e) {
+  if (e.target.id === 'profile-modal') toggleModal(false);
+}
+
+// Helpers
+function downloadBlobFile(content, mime, filename) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.innerText = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+
+function restoreDefaultDecAttendance() {
+  if (getActiveClassId() !== 'c12') {
+    alert('Pre-loaded Dec 1–29 register belongs to Class 12th. Switch to Class 12th first.');
+    return;
+  }
+  if (!confirm('Restore all 20 saved December 2026 dates (Dec 1–29, including Government Holiday on Dec 14 & PTM on Dec 26) for Class 12th?')) return;
+  const att = getAttDB();
+  const hol = getHolidaysDB();
+  Object.assign(att, JSON.parse(JSON.stringify(preloadedAttendance)));
+  Object.assign(hol, JSON.parse(JSON.stringify(preloadedHolidays)));
+  saveAttDB(att);
+  saveHolidaysDB(hol);
+  renderSummaryView();
+  loadDateAttendance();
+  showToast('Dec 1–29 attendance restored!');
+}
+
+function exportFullBackupJSON() {
+  const backup = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && (k.startsWith('c12_db_') || k.startsWith('gps_'))) {
+      backup[k] = localStorage.getItem(k);
+    }
+  }
+  const stamp = new Date().toISOString().split('T')[0];
+  downloadBlobFile(JSON.stringify(backup, null, 2), 'application/json', `GPS_School_Portal_Backup_${stamp}.json`);
+  showToast('Full backup downloaded!');
+}
+
+function importFullBackupJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = JSON.parse(e.target.result);
+      let count = 0;
+      Object.keys(data).forEach(k => {
+        if (k.startsWith('c12_db_') || k.startsWith('gps_')) {
+          localStorage.setItem(k, data[k]);
+          count++;
+        }
+      });
+      syncActiveClassContext();
+      loadDateAttendance();
+      renderSummaryView();
+      renderFeesView();
+      renderMarksInputs();
+      showToast(`Backup restored (${count} records)!`);
+    } catch (err) {
+      alert('Invalid backup file.');
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+
+// Register Service Worker for offline PWA support
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW registration skipped:', err));
+  });
+}
+
+window.onload = initApp;
+</script>
+
+<!-- BATCH BLAST RUNNER MODAL -->
+<div class="modal-overlay" id="blast-runner-modal" style="z-index: 400;">
+  <div class="modal-sheet" style="background:#111827; border: 1px solid rgba(37,99,235,0.4);">
+    <div class="modal-head" style="border-bottom-color: #374151;">
+      <div>
+        <h3 id="blast-runner-title" style="color:#60a5fa; font-size:1.1rem;">⚡ Batch WhatsApp Blast</h3>
+        <p id="blast-runner-subtitle" style="color:#9ca3af; font-size:0.8rem; margin-top:2px;">Fast Queue Dispatcher</p>
+      </div>
+      <button class="close-icon" onclick="closeBlastRunner()">✕</button>
+    </div>
+
+    <!-- Progress Indicator -->
+    <div style="background:#1f2937; border-radius:10px; padding:12px; margin-bottom:14px; text-align:center;">
+      <div style="font-size:0.82rem; color:#9ca3af; margin-bottom:4px;">Queue Progress</div>
+      <div id="blast-progress-text" style="font-size:1.2rem; font-weight:800; color:#fff;">1 of 5</div>
+      <div style="background:#374151; height:6px; border-radius:3px; margin:8px 0; overflow:hidden;">
+        <div id="blast-progress-bar" style="background:#10b981; height:100%; width:0%; transition:0.2s;"></div>
+      </div>
+      <p style="font-size:0.75rem; color:#60a5fa;">Tap button below ➔ send in WhatsApp ➔ press back to Chrome to tap the next one!</p>
+    </div>
+
+    <!-- Active Action Card -->
+    <div id="blast-action-card" style="background:#0f172a; border:1px solid #374151; border-radius:12px; padding:16px; margin-bottom:14px; text-align:center;">
+      <div style="font-size:0.78rem; color:#9ca3af; text-transform:uppercase; letter-spacing:0.5px;">Current Student</div>
+      <h2 id="blast-target-name" style="font-size:1.25rem; font-weight:700; color:#fff; margin:4px 0;">Student Name</h2>
+      <p id="blast-target-phone" style="font-size:0.85rem; color:#93c5fd; margin-bottom:14px;">9876543210</p>
+      
+      <a id="blast-launch-btn" href="#" target="_blank" onclick="advanceBlastQueue()" class="btn btn-wa btn-full" style="padding:15px; font-size:1.05rem; box-shadow: 0 4px 14px rgba(37,211,102,0.4);">
+        📲 Open WhatsApp & Send Now ➔
+      </a>
+    </div>
+
+    <!-- Student List Queue with checkmarks -->
+    <div style="font-size:0.8rem; font-weight:700; color:#cbd5e1; margin-bottom:8px;">Remaining in Queue:</div>
+    <div id="blast-queue-items" style="max-height:180px; overflow-y:auto; border-radius:8px; border:1px solid #374151; padding:4px 8px; background:#0f172a;"></div>
+  </div>
+</div>
+
+</body>
+</html>
