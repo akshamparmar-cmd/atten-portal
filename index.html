@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" href="./icon-192.png">
 <!-- SheetJS for client-side Excel parsing & generating -->
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root {
     --header-bg: #1e3a8a;
@@ -280,9 +281,102 @@
     .report-card-print { page-break-after: always; padding: 20px; border: 1px solid #ccc; margin-bottom: 20px; }
   }
   #print-section { display: none; }
+
+  /* Auth Overlay (Sign In / Sign Up) */
+  #auth-overlay {
+    position: fixed; inset: 0; background: radial-gradient(circle at top, #1e3a8a 0%, #0b0f19 65%);
+    z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .auth-card {
+    background: #111827; border: 1px solid rgba(59, 130, 246, 0.45);
+    border-radius: 18px; padding: 24px 20px; width: 100%; max-width: 400px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  }
+  .auth-tabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    background: #0f172a; padding: 4px; border-radius: 10px; margin: 16px 0;
+  }
+  .auth-tab {
+    padding: 9px; border: none; border-radius: 8px; background: transparent;
+    color: #9ca3af; font-weight: 700; font-size: 0.85rem; cursor: pointer; transition: 0.15s;
+  }
+  .auth-tab.active {
+    background: #2563eb; color: #fff;
+  }
+  .role-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.7rem; font-weight: 700;
+    margin-left: 6px; vertical-align: middle;
+  }
+  .role-admin { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); }
+  .role-teacher { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.45); }
+  .role-viewer { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
+
 </style>
 </head>
 <body>
+
+<!-- AUTHENTICATION GATE (LOGIN / SIGN UP) -->
+<div id="auth-overlay">
+  <div class="auth-card">
+    <div style="text-align:center;">
+      <div style="font-size:2.2rem; margin-bottom:6px;">🏫</div>
+      <h2 style="font-size:1.3rem; font-weight:800; color:#fff;">Gangoh Public School</h2>
+      <p style="font-size:0.82rem; color:#93c5fd; margin-top:2px;">School Attendance & Academic Portal</p>
+    </div>
+
+    <div class="auth-tabs">
+      <button type="button" class="auth-tab active" id="tab-login-btn" onclick="switchAuthTab('login')">Sign In</button>
+      <button type="button" class="auth-tab" id="tab-signup-btn" onclick="switchAuthTab('signup')">Sign Up</button>
+    </div>
+
+    <!-- Sign In Form -->
+    <form id="login-form" onsubmit="handleLogin(event)">
+      <div class="form-group">
+        <label>Username / Email / Mobile</label>
+        <input type="text" id="login-username" class="form-control" placeholder="e.g. admin or your mobile" required>
+      </div>
+      <div class="form-group">
+        <label>Password / PIN</label>
+        <input type="password" id="login-password" class="form-control" placeholder="Enter password" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-full" style="margin-top:8px;">🔓 Sign In</button>
+      <p id="login-error" style="color:#f87171; font-size:0.78rem; margin-top:8px; text-align:center;"></p>
+    </form>
+
+    <!-- Sign Up Form -->
+    <form id="signup-form" onsubmit="handleSignup(event)" style="display:none;">
+      <div class="form-group">
+        <label>Full Name</label>
+        <input type="text" id="signup-name" class="form-control" placeholder="e.g. Priya Sharma" required>
+      </div>
+      <div class="form-group">
+        <label>Username / Mobile Number</label>
+        <input type="text" id="signup-username" class="form-control" placeholder="e.g. 9876543210" required>
+      </div>
+      <div class="form-group">
+        <label>Create Password / PIN</label>
+        <input type="password" id="signup-password" class="form-control" placeholder="Min 4 characters" minlength="4" required>
+      </div>
+      <div class="form-group">
+        <label>Requested Role</label>
+        <select id="signup-role" class="form-control" onchange="toggleSignupClassField()">
+          <option value="teacher">Class Teacher (Assigned Class Only)</option>
+          <option value="viewer">Staff / Viewer (Read-Only)</option>
+        </select>
+      </div>
+      <div class="form-group" id="signup-class-group">
+        <label>Select Your Class</label>
+        <select id="signup-class" class="form-control"></select>
+      </div>
+      <button type="submit" class="btn btn-success btn-full" style="margin-top:8px;">📝 Request Account</button>
+      <p style="font-size:0.72rem; color:#9ca3af; margin-top:8px; text-align:center;">
+        New accounts remain <b>Pending Approval</b> until the Admin approves them.
+      </p>
+      <p id="signup-msg" style="font-size:0.78rem; margin-top:8px; text-align:center;"></p>
+    </form>
+  </div>
+</div>
+
 
 <!-- Centralized Dashboard Header exactly as in user reference -->
 <header>
@@ -305,7 +399,11 @@
     <label for="active-class-select" style="font-size:0.75rem; font-weight:700; color:#93c5fd; white-space:nowrap;">🏫 Class:</label>
     <select id="active-class-select" class="form-control" style="padding:5px 8px; font-size:0.84rem; font-weight:700; color:#fff; background:#1e293b; border-color:#3b82f6; max-width:210px;" onchange="switchActiveClass(this.value)"></select>
   </div>
-  <button class="btn btn-sm" style="background:rgba(59,130,246,0.2); color:#93c5fd; border:1px solid rgba(59,130,246,0.4); white-space:nowrap;" onclick="openClassesManager()">👩‍🏫 Classes & Teachers</button>
+  <div style="display:flex; align-items:center; gap:6px;">
+    <span id="cloud-sync-dot" title="Supabase Cloud Status" onclick="if(isAdmin()){switchView('users','Users & Approvals');}" style="font-size:0.72rem; padding:4px 7px; border-radius:6px; background:rgba(148,163,184,0.15); color:#cbd5e1; cursor:pointer; white-space:nowrap;">⚪ Local</span>
+    <button id="btn-classes-manager" class="btn btn-sm" style="background:rgba(59,130,246,0.2); color:#93c5fd; border:1px solid rgba(59,130,246,0.4); white-space:nowrap;" onclick="openClassesManager()">👩‍🏫 Classes</button>
+    <button class="btn btn-danger-subtle btn-sm" style="padding:5px 9px; white-space:nowrap;" onclick="handleLogout()" title="Logout">🚪</button>
+  </div>
 </div>
 
 <!-- Expandable Search Input (Minimized by default) -->
@@ -329,7 +427,9 @@
     <div class="nav-item" onclick="switchView('ptm', 'PTM Notice Blast')">📢 PTM Notice Blast</div>
     <div class="nav-item" onclick="switchView('import', 'Auto Excel Sync')">⚡ Auto Excel Import</div>
     <div class="nav-item" onclick="switchView('profiles', 'Student Profiles')">👤 Student Profiles</div>
-    <div class="nav-item" onclick="switchView('classes', 'Classes & Teachers')">🏫 Classes & Teachers</div>
+    <div class="nav-item" id="nav-classes-item" onclick="switchView('classes', 'Classes & Teachers')">🏫 Classes & Teachers</div>
+    <div class="nav-item" id="nav-users-item" onclick="switchView('users', 'Users & Approvals')">🔐 Users & Approvals</div>
+    <div class="nav-item" style="color:#f87171; margin-top:10px; border-top:1px solid #374151; padding-top:14px;" onclick="handleLogout()">🚪 Logout</div>
   </div>
 </nav>
 
@@ -599,6 +699,51 @@
 
   <!-- List of All Classes with Editable Class Teacher, Subject Teachers & Students -->
   <div id="classes-manager-list"></div>
+</section>
+
+<!-- 8. ADMIN: USERS & APPROVALS VIEW -->
+<section id="users-view" class="view">
+  <div class="section-banner">
+    <span>Admin Panel</span>
+    <span style="color:#fbbf24;">Access Control</span>
+  </div>
+
+  <div class="card" style="background: linear-gradient(145deg, #2d2613, #111827); border-color: rgba(245, 158, 11, 0.4);">
+    <div class="card-title" style="color:#fbbf24; margin-bottom:6px;">👑 Admin Security Settings</div>
+    <p style="font-size:0.78rem; color:#cbd5e1; margin-bottom:10px;">
+      Logged in as <b id="admin-user-label">Mr. Aksham Parmar</b>. Only Admin can create/delete classes, edit teachers, restore backups, or approve user accounts.
+    </p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+      <button class="btn btn-dark btn-sm" onclick="changeMyPassword()">🔑 Change Admin Password</button>
+      <button class="btn btn-primary btn-sm" onclick="syncAllFromSupabase(true)">🔄 Sync From Cloud</button>
+      <button class="btn btn-success-subtle btn-sm" onclick="pushAllToSupabase(true)">☁️ Push Local to Cloud</button>
+    </div>
+    <div style="border-top:1px solid #374151; padding-top:10px; margin-top:6px;">
+      <div style="font-size:0.8rem; font-weight:700; color:#93c5fd; margin-bottom:6px;">☁️ Supabase Cloud Configuration</div>
+      <div class="form-group" style="margin-bottom:6px;">
+        <label>Supabase Project URL</label>
+        <input type="text" id="sb-url-input" class="form-control" placeholder="https://xxxxxxxxxxxx.supabase.co">
+      </div>
+      <div class="form-group" style="margin-bottom:8px;">
+        <label>Supabase Anon Public Key</label>
+        <input type="text" id="sb-key-input" class="form-control" placeholder="eyJhbGciOi...">
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" onclick="saveSupabaseConfig()">💾 Save & Connect Supabase</button>
+        <span id="sb-status-pill" style="font-size:0.75rem; color:#9ca3af;">Checking...</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title" style="color:#93c5fd; margin-bottom:10px;">⏳ Pending Account Requests</div>
+    <div id="pending-users-list"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title" style="color:#34d399; margin-bottom:10px;">✅ Approved Users & Class Access</div>
+    <div id="approved-users-list"></div>
+  </div>
 </section>
 
 <!-- MODAL: STUDENT DOSSIER -->
@@ -1105,6 +1250,7 @@ function getSchoolClassesDB() {
 
 function saveSchoolClassesDB(list) {
   localStorage.setItem(STORE_SCHOOL_CLASSES, JSON.stringify(list));
+  cloudUpsertKey(STORE_SCHOOL_CLASSES, list);
 }
 
 function getActiveClassId() {
@@ -1166,6 +1312,7 @@ function switchActiveClass(classId) {
 }
 
 function openClassesManager() {
+  if (!requireAdminPermission()) return;
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
   document.getElementById('classes-view').classList.add('active');
@@ -1185,6 +1332,7 @@ function getClassStorageKey(base) {
 }
 
 function addNewClass() {
+  if (!requireAdminPermission()) return;
   const name = document.getElementById('new-class-name').value.trim();
   const teacher = document.getElementById('new-class-teacher').value.trim() || 'Not Assigned';
   if (!name) { alert('Please enter a Class Name (e.g. Class 10th).'); return; }
@@ -1208,6 +1356,7 @@ function addNewClass() {
 }
 
 function editClassTeacher(classId) {
+  if (!requireAdminPermission()) return;
   const classes = getSchoolClassesDB();
   const cls = classes.find(c => c.id === classId);
   if (!cls) return;
@@ -1221,6 +1370,7 @@ function editClassTeacher(classId) {
 }
 
 function addSubjectTeacher(classId) {
+  if (!requireAdminPermission()) return;
   const subInput = document.getElementById(`sub_name_${classId}`);
   const teaInput = document.getElementById(`sub_tea_${classId}`);
   if (!subInput || !teaInput) return;
@@ -1239,6 +1389,7 @@ function addSubjectTeacher(classId) {
 }
 
 function editSubjectTeacher(classId, idx) {
+  if (!requireAdminPermission()) return;
   const classes = getSchoolClassesDB();
   const cls = classes.find(c => c.id === classId);
   if (!cls || !cls.subjectTeachers || !cls.subjectTeachers[idx]) return;
@@ -1258,6 +1409,7 @@ function editSubjectTeacher(classId, idx) {
 }
 
 function deleteSubjectTeacher(classId, idx) {
+  if (!requireAdminPermission()) return;
   if (!confirm('Remove this subject teacher assignment?')) return;
   const classes = getSchoolClassesDB();
   const cls = classes.find(c => c.id === classId);
@@ -1269,6 +1421,7 @@ function deleteSubjectTeacher(classId, idx) {
 }
 
 function addStudentToClass(classId) {
+  if (!requireAdminPermission()) return;
   const name = prompt('Enter Student Full Name:');
   if (!name || !name.trim()) return;
   const father = prompt('Enter Father Name:', '') || '';
@@ -1294,6 +1447,7 @@ function addStudentToClass(classId) {
 }
 
 function deleteClass(classId) {
+  if (!requireAdminPermission()) return;
   if (classId === 'c12') {
     alert('Class 12th is the default master class and cannot be deleted.');
     return;
@@ -1780,7 +1934,7 @@ function getAttDB() {
   }
   return {};
 }
-function saveAttDB(d) { localStorage.setItem(getClassStorageKey('att'), JSON.stringify(d)); }
+function saveAttDB(d) { const k = getClassStorageKey('att'); localStorage.setItem(k, JSON.stringify(d)); cloudUpsertKey(k, d); }
 
 function getMarksDB() {
   const key = getClassStorageKey('marks');
@@ -1825,6 +1979,7 @@ function getMarksDB() {
 }
 
 function restoreDefaultQuarterlyMarks() {
+  if (!requireAdminPermission()) return;
   if (!confirm("Restore pre-loaded Quarterly exam marks for all 17 students?")) return;
   const db = getMarksDB();
   db.Quarterly = JSON.parse(JSON.stringify(preloadedQuarterly));
@@ -1833,7 +1988,7 @@ function restoreDefaultQuarterlyMarks() {
   showToast("Quarterly marks restored successfully!");
 }
 
-function saveMarksDB(d) { localStorage.setItem(getClassStorageKey('marks'), JSON.stringify(d)); }
+function saveMarksDB(d) { const k = getClassStorageKey('marks'); localStorage.setItem(k, JSON.stringify(d)); cloudUpsertKey(k, d); }
 
 function getHolidaysDB() {
   const key = getClassStorageKey('holidays');
@@ -1850,7 +2005,7 @@ function getHolidaysDB() {
   }
   return {};
 }
-function saveHolidaysDB(d) { localStorage.setItem(getClassStorageKey('holidays'), JSON.stringify(d)); }
+function saveHolidaysDB(d) { const k = getClassStorageKey('holidays'); localStorage.setItem(k, JSON.stringify(d)); cloudUpsertKey(k, d); }
 
 function getFeesDB() {
   const key = getClassStorageKey('fees');
@@ -1862,7 +2017,7 @@ function getFeesDB() {
   }
   return {};
 }
-function saveFeesDB(d) { localStorage.setItem(getClassStorageKey('fees'), JSON.stringify(d)); }
+function saveFeesDB(d) { const k = getClassStorageKey('fees'); localStorage.setItem(k, JSON.stringify(d)); cloudUpsertKey(k, d); }
 
 // Navigation
 function toggleDrawer() {
@@ -1883,6 +2038,7 @@ function switchView(viewId, title) {
   if (viewId === 'fees') renderFeesView();
   if (viewId === 'profiles') renderProfilesList();
   if (viewId === 'classes') renderClassesManager();
+  if (viewId === 'users') renderUsersView();
   if (viewId === 'attendance') document.getElementById('central-title').innerText = `${getActiveClassObj().name} Attendance`;
 
   toggleDrawer();
@@ -1955,6 +2111,7 @@ function initApp() {
 }
 
 function promptDeclareHoliday() {
+  if (!requireEditPermission()) return;
   const d = document.getElementById('att-date').value;
   const dispDate = formatDateDisplay(d);
   const occasion = prompt(`Declare Holiday for ${dispDate}:\nEnter Occasion / Reason (e.g. Government Holiday, Festival, Heavy Rain):`, "Government Holiday");
@@ -1976,6 +2133,7 @@ function promptDeclareHoliday() {
 }
 
 function removeDeclaredHoliday() {
+  if (!requireEditPermission()) return;
   const d = document.getElementById('att-date').value;
   if (!confirm("Are you sure you want to remove the holiday for this date and re-enable attendance?")) return;
 
@@ -2110,6 +2268,7 @@ function bulkMark(val) {
 }
 
 function saveCurrentAttendance() {
+  if (!requireEditPermission()) return;
   const d = document.getElementById('att-date').value;
   if (getDayOfWeekName(d) === 'Sunday') {
     alert("Attendance cannot be recorded on Sundays.");
@@ -2597,6 +2756,7 @@ function renderMarksInputs() {
 }
 
 function saveMarksData() {
+  if (!requireEditPermission()) return;
   const term = document.getElementById('marks-exam-term').value;
   const db = getMarksDB();
   db[term] = db[term] || {};
@@ -2929,6 +3089,7 @@ function renderFeesView() {
 }
 
 function promptEditFeeAmount(id) {
+  if (!requireEditPermission()) return;
   const fees = getFeesDB();
   const f = fees[id] || { status: 'Pending', amount: 0 };
   const s = students.find(x => x.id === id);
@@ -2945,6 +3106,7 @@ function promptEditFeeAmount(id) {
 }
 
 function toggleStudentFee(id) {
+  if (!requireEditPermission()) return;
   const fees = getFeesDB();
   const cur = fees[id] || { status: 'Pending', amount: 0 };
   fees[id].status = (cur.status === 'Pending') ? 'Paid' : 'Pending';
@@ -3274,6 +3436,7 @@ function showToast(msg) {
 
 
 function restoreDefaultDecAttendance() {
+  if (!requireAdminPermission()) return;
   if (getActiveClassId() !== 'c12') {
     alert('Pre-loaded Dec 1–29 register belongs to Class 12th. Switch to Class 12th first.');
     return;
@@ -3304,6 +3467,7 @@ function exportFullBackupJSON() {
 }
 
 function importFullBackupJSON(event) {
+  if (!requireAdminPermission()) return;
   const file = event.target.files[0];
   if (!file) return;
   const reader = new FileReader();
@@ -3339,7 +3503,521 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-window.onload = initApp;
+
+// ------------------------------------------------------------------
+// AUTHENTICATION & ROLE-BASED ACCESS CONTROL (RBAC)
+// ------------------------------------------------------------------
+const STORE_USERS = 'gps_users_db_v1';
+const STORE_SESSION = 'gps_current_session_v1';
+
+const defaultAdminUser = {
+  username: 'admin',
+  password: 'gps@2026',
+  name: 'Mr. Aksham Parmar',
+  role: 'admin', // 'admin' | 'teacher' | 'viewer'
+  assignedClassId: 'ALL',
+  status: 'approved'
+};
+
+function getUsersDB() {
+  const raw = localStorage.getItem(STORE_USERS);
+  if (raw) {
+    try {
+      const list = JSON.parse(raw);
+      if (Array.isArray(list) && list.length > 0) return list;
+    } catch (e) {}
+  }
+  const initList = [defaultAdminUser];
+  localStorage.setItem(STORE_USERS, JSON.stringify(initList));
+  return initList;
+}
+
+function saveUsersDB(list) {
+  localStorage.setItem(STORE_USERS, JSON.stringify(list));
+  cloudUpsertKey(STORE_USERS, list);
+}
+
+function getCurrentUser() {
+  const raw = localStorage.getItem(STORE_SESSION);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (e) { return null; }
+}
+
+function isAdmin() {
+  const u = getCurrentUser();
+  return u && u.role === 'admin';
+}
+
+function isTeacherOfActiveClass() {
+  const u = getCurrentUser();
+  if (!u) return false;
+  if (u.role === 'admin') return true;
+  if (u.role === 'teacher' && u.assignedClassId === getActiveClassId()) return true;
+  return false;
+}
+
+function canEditActiveClass() {
+  return isAdmin() || isTeacherOfActiveClass();
+}
+
+function requireEditPermission() {
+  if (!canEditActiveClass()) {
+    alert('Access Restricted: You do not have permission to make changes in this class.');
+    return false;
+  }
+  return true;
+}
+
+function requireAdminPermission() {
+  if (!isAdmin()) {
+    alert('Admin Only: Only Mr. Aksham Parmar (Admin) can perform this action.');
+    return false;
+  }
+  return true;
+}
+
+function switchAuthTab(tab) {
+  const isLogin = (tab === 'login');
+  document.getElementById('tab-login-btn').classList.toggle('active', isLogin);
+  document.getElementById('tab-signup-btn').classList.toggle('active', !isLogin);
+  document.getElementById('login-form').style.display = isLogin ? 'block' : 'none';
+  document.getElementById('signup-form').style.display = isLogin ? 'none' : 'block';
+  document.getElementById('login-error').innerText = '';
+  document.getElementById('signup-msg').innerText = '';
+  if (!isLogin) populateSignupClasses();
+}
+
+function toggleSignupClassField() {
+  const role = document.getElementById('signup-role').value;
+  document.getElementById('signup-class-group').style.display = (role === 'teacher') ? 'block' : 'none';
+}
+
+function populateSignupClasses() {
+  const sel = document.getElementById('signup-class');
+  if (!sel) return;
+  const classes = getSchoolClassesDB();
+  sel.innerHTML = classes.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+}
+
+function handleLogin(e) {
+  e.preventDefault();
+  const uname = document.getElementById('login-username').value.trim().toLowerCase();
+  const pwd = document.getElementById('login-password').value;
+  const users = getUsersDB();
+  const found = users.find(u => u.username.toLowerCase() === uname && u.password === pwd);
+
+  if (!found) {
+    document.getElementById('login-error').innerText = 'Invalid username or password.';
+    return;
+  }
+  if (found.status !== 'approved') {
+    document.getElementById('login-error').innerText = 'Your account is pending approval by the Admin.';
+    return;
+  }
+
+  localStorage.setItem(STORE_SESSION, JSON.stringify(found));
+  if (found.role === 'teacher' && found.assignedClassId && found.assignedClassId !== 'ALL') {
+    localStorage.setItem(STORE_ACTIVE_CLASS, found.assignedClassId);
+  }
+  document.getElementById('auth-overlay').style.display = 'none';
+  initApp();
+  applyRolePermissions();
+  showToast(`Welcome, ${found.name}!`);
+}
+
+function handleSignup(e) {
+  e.preventDefault();
+  const name = document.getElementById('signup-name').value.trim();
+  const username = document.getElementById('signup-username').value.trim().toLowerCase();
+  const password = document.getElementById('signup-password').value;
+  const role = document.getElementById('signup-role').value;
+  const classId = (role === 'teacher') ? document.getElementById('signup-class').value : 'ALL';
+
+  const users = getUsersDB();
+  if (users.some(u => u.username.toLowerCase() === username)) {
+    const msg = document.getElementById('signup-msg');
+    msg.style.color = '#f87171';
+    msg.innerText = 'This username/mobile is already registered.';
+    return;
+  }
+
+  users.push({
+    username,
+    password,
+    name,
+    role,
+    assignedClassId: classId,
+    status: 'pending'
+  });
+  saveUsersDB(users);
+
+  const msg = document.getElementById('signup-msg');
+  msg.style.color = '#34d399';
+  msg.innerText = 'Account request sent! Ask Admin (Mr. Aksham Parmar) to approve it.';
+  document.getElementById('signup-form').reset();
+}
+
+function handleLogout() {
+  localStorage.removeItem(STORE_SESSION);
+  document.getElementById('auth-overlay').style.display = 'flex';
+  document.getElementById('login-password').value = '';
+  document.getElementById('login-error').innerText = '';
+  const drawer = document.getElementById('drawer');
+  if (drawer && drawer.classList.contains('active')) toggleDrawer();
+}
+
+function applyRolePermissions() {
+  const user = getCurrentUser();
+  if (!user) {
+    document.getElementById('auth-overlay').style.display = 'flex';
+    return;
+  }
+  document.getElementById('auth-overlay').style.display = 'none';
+
+  const admin = (user.role === 'admin');
+  const teacher = (user.role === 'teacher');
+
+  // Show/hide Admin-only navigation items
+  const navUsers = document.getElementById('nav-users-item');
+  if (navUsers) navUsers.style.display = admin ? 'flex' : 'none';
+  const navClasses = document.getElementById('nav-classes-item');
+  if (navClasses) navClasses.style.display = admin ? 'flex' : 'none';
+  const btnClasses = document.getElementById('btn-classes-manager');
+  if (btnClasses) btnClasses.style.display = admin ? 'inline-flex' : 'none';
+
+  // Lock class switcher for class teachers so they can only manage their assigned class
+  const sel = document.getElementById('active-class-select');
+  if (sel) {
+    if (teacher && user.assignedClassId && user.assignedClassId !== 'ALL') {
+      sel.value = user.assignedClassId;
+      sel.disabled = true;
+      sel.style.opacity = '0.8';
+    } else {
+      sel.disabled = false;
+      sel.style.opacity = '1';
+    }
+  }
+
+  // Update drawer role badge
+  const dSub = document.getElementById('drawer-active-class-sub');
+  if (dSub) {
+    const cls = getActiveClassObj();
+    const roleLabel = admin ? 'ADMIN' : (teacher ? 'TEACHER' : 'VIEWER');
+    const roleCls = admin ? 'role-admin' : (teacher ? 'role-teacher' : 'role-viewer');
+    dSub.innerHTML = `${cls.name} • ${user.name} <span class="role-badge ${roleCls}">${roleLabel}</span>`;
+  }
+
+  // Hide Save/Edit controls if viewer (read-only)
+  const canEdit = canEditActiveClass();
+  const saveAttBtn = document.getElementById('btn-save-attendance');
+  if (saveAttBtn) saveAttBtn.style.display = canEdit ? 'block' : 'none';
+  const ctrlBtns = document.getElementById('attendance-control-btns');
+  if (ctrlBtns && !canEdit) ctrlBtns.style.display = 'none';
+}
+
+function renderUsersView() {
+  if (!isAdmin()) {
+    document.getElementById('pending-users-list').innerHTML = '<p style="color:#f87171;">Admin access required.</p>';
+    return;
+  }
+  const users = getUsersDB();
+  const classes = getSchoolClassesDB();
+  const getClsName = (id) => {
+    if (id === 'ALL') return 'All Classes';
+    const c = classes.find(x => x.id === id);
+    return c ? c.name : id;
+  };
+
+  const pending = users.filter(u => u.status === 'pending');
+  const approved = users.filter(u => u.status === 'approved');
+
+  const pDiv = document.getElementById('pending-users-list');
+  pDiv.innerHTML = pending.length === 0
+    ? '<p style="font-size:0.8rem; color:#9ca3af;">No pending requests right now.</p>'
+    : pending.map(u => `
+      <div class="student-item" style="flex-direction:column; align-items:stretch; gap:8px;">
+        <div>
+          <div class="s-name">${u.name} <span class="tag">${u.role.toUpperCase()}</span></div>
+          <div class="s-sub">Username: ${u.username} • Requested Class: <b>${getClsName(u.assignedClassId)}</b></div>
+        </div>
+        <div style="display:flex; gap:6px; justify-content:flex-end;">
+          <button class="btn btn-success-subtle btn-sm" onclick="approveUser('${u.username}')">✅ Approve</button>
+          <button class="btn btn-danger-subtle btn-sm" onclick="removeUser('${u.username}')">✕ Reject</button>
+        </div>
+      </div>
+    `).join('');
+
+  const aDiv = document.getElementById('approved-users-list');
+  aDiv.innerHTML = approved.map(u => `
+    <div class="student-item" style="flex-direction:column; align-items:stretch; gap:8px;">
+      <div>
+        <div class="s-name">${u.name} <span class="role-badge ${u.role === 'admin' ? 'role-admin' : (u.role === 'teacher' ? 'role-teacher' : 'role-viewer')}">${u.role.toUpperCase()}</span></div>
+        <div class="s-sub">Username: ${u.username} • Access: <b>${getClsName(u.assignedClassId)}</b></div>
+      </div>
+      ${u.role !== 'admin' ? `
+      <div style="display:flex; gap:6px; justify-content:flex-end;">
+        <button class="btn btn-dark btn-sm" onclick="changeUserClass('${u.username}')">✏️ Assign Class</button>
+        <button class="btn btn-danger-subtle btn-sm" onclick="removeUser('${u.username}')">Remove</button>
+      </div>` : ''}
+    </div>
+  `).join('');
+}
+
+function approveUser(username) {
+  if (!requireAdminPermission()) return;
+  const users = getUsersDB();
+  const u = users.find(x => x.username === username);
+  if (!u) return;
+  u.status = 'approved';
+  saveUsersDB(users);
+  renderUsersView();
+  showToast(`Approved ${u.name}!`);
+}
+
+function changeUserClass(username) {
+  if (!requireAdminPermission()) return;
+  const users = getUsersDB();
+  const u = users.find(x => x.username === username);
+  if (!u) return;
+  const classes = getSchoolClassesDB();
+  const optionsText = classes.map(c => `${c.id} = ${c.name}`).join('\n');
+  const newCid = prompt(`Enter Class ID for ${u.name}:\n${optionsText}`, u.assignedClassId);
+  if (!newCid) return;
+  if (!classes.some(c => c.id === newCid.trim())) {
+    alert('Invalid Class ID.');
+    return;
+  }
+  u.assignedClassId = newCid.trim();
+  saveUsersDB(users);
+  renderUsersView();
+  showToast(`Assigned ${u.name} updated!`);
+}
+
+function removeUser(username) {
+  if (!requireAdminPermission()) return;
+  if (!confirm(`Remove user "${username}"?`)) return;
+  const users = getUsersDB().filter(x => x.username !== username);
+  saveUsersDB(users);
+  renderUsersView();
+  showToast('User removed.');
+}
+
+function changeMyPassword() {
+  if (!requireAdminPermission()) return;
+  const newPwd = prompt('Enter new Admin password (min 4 characters):');
+  if (!newPwd || newPwd.length < 4) return;
+  const users = getUsersDB();
+  const admin = users.find(u => u.role === 'admin');
+  if (admin) {
+    admin.password = newPwd;
+    saveUsersDB(users);
+    const cur = getCurrentUser();
+    if (cur && cur.role === 'admin') {
+      cur.password = newPwd;
+      localStorage.setItem(STORE_SESSION, JSON.stringify(cur));
+    }
+    showToast('Admin password updated!');
+  }
+}
+
+function bootPortalWithAuth() {
+  const user = getCurrentUser();
+  if (!user) {
+    document.getElementById('auth-overlay').style.display = 'flex';
+    return;
+  }
+  if (user.role === 'teacher' && user.assignedClassId && user.assignedClassId !== 'ALL') {
+    localStorage.setItem(STORE_ACTIVE_CLASS, user.assignedClassId);
+  }
+  initApp();
+  applyRolePermissions();
+}
+
+
+// ------------------------------------------------------------------
+// SUPABASE CLOUD SYNC ENGINE (Optional — Graceful Offline Fallback)
+// ------------------------------------------------------------------
+const STORE_SB_URL = 'gps_supabase_url_v1';
+const STORE_SB_KEY = 'gps_supabase_anon_key_v1';
+const DEFAULT_SB_URL = '';
+const DEFAULT_SB_KEY = '';
+
+let sbClient = null;
+let sbConnected = false;
+
+function getSupabaseConfig() {
+  const url = (localStorage.getItem(STORE_SB_URL) || DEFAULT_SB_URL || '').trim();
+  const key = (localStorage.getItem(STORE_SB_KEY) || DEFAULT_SB_KEY || '').trim();
+  return { url, key };
+}
+
+function setCloudBadge(state, label) {
+  const dot = document.getElementById('cloud-sync-dot');
+  const pill = document.getElementById('sb-status-pill');
+  const map = {
+    connected: { bg: 'rgba(16,185,129,0.2)', color: '#34d399', text: label || '🟢 Cloud' },
+    syncing:   { bg: 'rgba(59,130,246,0.2)', color: '#93c5fd', text: label || '🔵 Sync...' },
+    error:     { bg: 'rgba(239,68,68,0.2)',  color: '#f87171', text: label || '🔴 Offline' },
+    local:     { bg: 'rgba(148,163,184,0.15)', color: '#cbd5e1', text: label || '⚪ Local' }
+  };
+  const cfg = map[state] || map.local;
+  if (dot) {
+    dot.style.background = cfg.bg;
+    dot.style.color = cfg.color;
+    dot.innerText = cfg.text;
+  }
+  if (pill) {
+    pill.style.color = cfg.color;
+    pill.innerText = cfg.text;
+  }
+}
+
+function initSupabaseClient() {
+  const { url, key } = getSupabaseConfig();
+  const urlInput = document.getElementById('sb-url-input');
+  const keyInput = document.getElementById('sb-key-input');
+  if (urlInput && !urlInput.value) urlInput.value = url;
+  if (keyInput && !keyInput.value) keyInput.value = key;
+
+  if (!url || !key || typeof window.supabase === 'undefined') {
+    sbClient = null;
+    sbConnected = false;
+    setCloudBadge('local', '⚪ Local');
+    return false;
+  }
+  try {
+    sbClient = window.supabase.createClient(url, key);
+    sbConnected = true;
+    setCloudBadge('connected', '🟢 Cloud');
+    return true;
+  } catch (err) {
+    console.warn('Supabase init failed:', err);
+    sbClient = null;
+    sbConnected = false;
+    setCloudBadge('error', '🔴 Err');
+    return false;
+  }
+}
+
+async function saveSupabaseConfig() {
+  if (!requireAdminPermission()) return;
+  const url = document.getElementById('sb-url-input').value.trim();
+  const key = document.getElementById('sb-key-input').value.trim();
+  if (!url || !key) {
+    localStorage.removeItem(STORE_SB_URL);
+    localStorage.removeItem(STORE_SB_KEY);
+    sbClient = null; sbConnected = false;
+    setCloudBadge('local', '⚪ Local');
+    showToast('Supabase disconnected (using Local mode).');
+    return;
+  }
+  localStorage.setItem(STORE_SB_URL, url);
+  localStorage.setItem(STORE_SB_KEY, key);
+  if (initSupabaseClient()) {
+    const ok = await syncAllFromSupabase(true);
+    if (ok) showToast('Supabase connected & synced!');
+  }
+}
+
+async function cloudUpsertKey(storeKey, dataObj) {
+  if (!sbClient || !sbConnected) return;
+  try {
+    setCloudBadge('syncing', '🔵 Saving');
+    const u = getCurrentUser();
+    const { error } = await sbClient
+      .from('gps_portal_store')
+      .upsert({
+        store_key: storeKey,
+        data: dataObj,
+        updated_by: u ? u.username : 'anonymous',
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'store_key' });
+    if (error) {
+      console.warn('Supabase upsert error:', error);
+      setCloudBadge('error', '🔴 Sync Err');
+    } else {
+      setCloudBadge('connected', '🟢 Cloud');
+    }
+  } catch (err) {
+    console.warn('Supabase network error:', err);
+    setCloudBadge('error', '🔴 Offline');
+  }
+}
+
+async function syncAllFromSupabase(manual = false) {
+  if (!sbClient && !initSupabaseClient()) return false;
+  try {
+    setCloudBadge('syncing', '🔵 Sync...');
+    const { data, error } = await sbClient
+      .from('gps_portal_store')
+      .select('store_key, data');
+    if (error) {
+      console.warn('Supabase fetch error:', error);
+      setCloudBadge('error', '🔴 Err');
+      if (manual) alert('Supabase Error: ' + error.message);
+      return false;
+    }
+    if (Array.isArray(data) && data.length > 0) {
+      data.forEach(row => {
+        if (row.store_key && row.data !== undefined && row.data !== null) {
+          localStorage.setItem(row.store_key, JSON.stringify(row.data));
+        }
+      });
+      syncActiveClassContext();
+      loadDateAttendance();
+      renderSummaryView();
+      renderFeesView();
+      renderMarksInputs();
+      if (document.getElementById('users-view').classList.contains('active')) renderUsersView();
+      if (document.getElementById('classes-view').classList.contains('active')) renderClassesManager();
+      if (manual) showToast(`Synced ${data.length} records from cloud!`);
+    } else if (manual) {
+      showToast('Cloud is empty — tap "Push Local to Cloud" to upload.');
+    }
+    setCloudBadge('connected', '🟢 Cloud');
+    return true;
+  } catch (err) {
+    console.warn('Supabase sync failed:', err);
+    setCloudBadge('error', '🔴 Offline');
+    if (manual) alert('Could not reach Supabase. Check internet or URL/Key.');
+    return false;
+  }
+}
+
+async function pushAllToSupabase(manual = false) {
+  if (!requireAdminPermission()) return;
+  if (!sbClient && !initSupabaseClient()) {
+    alert('Please enter your Supabase Project URL and Anon Key first.');
+    return;
+  }
+  setCloudBadge('syncing', '🔵 Pushing');
+  let count = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k) continue;
+    if (k.startsWith('c12_db_') || k === STORE_SCHOOL_CLASSES || k === STORE_USERS || (k.startsWith('gps_') && !k.includes('session') && !k.includes('supabase'))) {
+      try {
+        const val = JSON.parse(localStorage.getItem(k));
+        await cloudUpsertKey(k, val);
+        count++;
+      } catch (e) {}
+    }
+  }
+  setCloudBadge('connected', '🟢 Cloud');
+  if (manual) showToast(`Pushed ${count} local stores to Supabase!`);
+}
+
+// Enhance bootPortalWithAuth to initialize & sync Supabase on load
+const _origBootWithAuth = bootPortalWithAuth;
+bootPortalWithAuth = async function() {
+  initSupabaseClient();
+  if (sbClient && sbConnected) {
+    await syncAllFromSupabase(false);
+  }
+  _origBootWithAuth();
+};
+
+window.onload = bootPortalWithAuth;
 </script>
 
 <!-- BATCH BLAST RUNNER MODAL -->
