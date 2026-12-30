@@ -333,14 +333,45 @@
     <form id="login-form" onsubmit="handleLogin(event)">
       <div class="form-group">
         <label>Username / Email / Mobile</label>
-        <input type="text" id="login-username" class="form-control" placeholder="e.g. admin or your mobile" required>
+        <input type="text" id="login-username" class="form-control" placeholder="e.g. admin, email or 10-digit mobile" required>
       </div>
       <div class="form-group">
         <label>Password / PIN</label>
         <input type="password" id="login-password" class="form-control" placeholder="Enter password" required>
       </div>
-      <button type="submit" class="btn btn-primary btn-full" style="margin-top:8px;">🔓 Sign In</button>
+      <div style="text-align:right; margin-bottom:8px;">
+        <button type="button" onclick="switchAuthTab('forgot')" style="background:none; border:none; color:#60a5fa; font-size:0.78rem; font-weight:600; cursor:pointer; text-decoration:underline;">Forgot Password?</button>
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">🔓 Sign In</button>
       <p id="login-error" style="color:#f87171; font-size:0.78rem; margin-top:8px; text-align:center;"></p>
+    </form>
+
+    <!-- Forgot Password Form -->
+    <form id="forgot-form" onsubmit="handleForgotPassword(event)" style="display:none;">
+      <p style="font-size:0.78rem; color:#cbd5e1; margin-bottom:10px; line-height:1.4;">
+        Enter your registered <b>Mobile Number</b> and <b>Email ID</b> to verify your identity and set a new password.
+      </p>
+      <div class="form-group">
+        <label>Registered Mobile Number (10 digits)</label>
+        <input type="tel" id="forgot-mobile" class="form-control" placeholder="e.g. 9876543210" pattern="[0-9]{10}" required>
+      </div>
+      <div class="form-group">
+        <label>Registered Email ID</label>
+        <input type="email" id="forgot-email" class="form-control" placeholder="e.g. teacher@gmail.com" required>
+      </div>
+      <div class="form-group">
+        <label>New Password / PIN</label>
+        <input type="password" id="forgot-new-password" class="form-control" placeholder="Min 4 characters" minlength="4" required>
+      </div>
+      <div class="form-group">
+        <label>Confirm New Password</label>
+        <input type="password" id="forgot-confirm-password" class="form-control" placeholder="Re-enter new password" minlength="4" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-full" style="margin-top:6px;">🔁 Reset Password</button>
+      <div style="text-align:center; margin-top:10px;">
+        <button type="button" onclick="switchAuthTab('login')" style="background:none; border:none; color:#93c5fd; font-size:0.78rem; font-weight:600; cursor:pointer;">← Back to Sign In</button>
+      </div>
+      <p id="forgot-msg" style="font-size:0.78rem; margin-top:8px; text-align:center;"></p>
     </form>
 
     <!-- Sign Up Form -->
@@ -350,8 +381,12 @@
         <input type="text" id="signup-name" class="form-control" placeholder="e.g. Priya Sharma" required>
       </div>
       <div class="form-group">
-        <label>Username / Mobile Number</label>
-        <input type="text" id="signup-username" class="form-control" placeholder="e.g. 9876543210" required>
+        <label>Mobile Number (10 digits) *</label>
+        <input type="tel" id="signup-mobile" class="form-control" placeholder="e.g. 9876543210" pattern="[0-9]{10}" maxlength="10" required>
+      </div>
+      <div class="form-group">
+        <label>Email ID *</label>
+        <input type="email" id="signup-email" class="form-control" placeholder="e.g. priya.sharma@gmail.com" required>
       </div>
       <div class="form-group">
         <label>Create Password / PIN</label>
@@ -427,6 +462,7 @@
     <div class="nav-item" onclick="switchView('ptm', 'PTM Notice Blast')">📢 PTM Notice Blast</div>
     <div class="nav-item" onclick="switchView('import', 'Auto Excel Sync')">⚡ Auto Excel Import</div>
     <div class="nav-item" onclick="switchView('profiles', 'Student Profiles')">👤 Student Profiles</div>
+    <div class="nav-item" id="nav-teachers-item" onclick="switchView('teachers', 'Teachers Corner')">👩‍🏫 Teachers Corner</div>
     <div class="nav-item" id="nav-classes-item" onclick="switchView('classes', 'Classes & Teachers')">🏫 Classes & Teachers</div>
     <div class="nav-item" id="nav-users-item" onclick="switchView('users', 'Users & Approvals')">🔐 Users & Approvals</div>
     <div class="nav-item" style="color:#f87171; margin-top:10px; border-top:1px solid #374151; padding-top:14px;" onclick="handleLogout()">🚪 Logout</div>
@@ -699,6 +735,72 @@
 
   <!-- List of All Classes with Editable Class Teacher, Subject Teachers & Students -->
   <div id="classes-manager-list"></div>
+</section>
+
+<!-- 9. TEACHERS CORNER / DIRECTORY VIEW -->
+<section id="teachers-view" class="view">
+  <div class="section-banner">
+    <span>Staff Directory</span>
+    <span style="color:#60a5fa;" id="total-teachers-stat">1 Teacher</span>
+  </div>
+
+  <!-- Add / Edit Teacher Card (Admin Only) -->
+  <div id="add-teacher-card" class="card" style="background: linear-gradient(145deg, #172554, #111827); border-color: rgba(59, 130, 246, 0.4);">
+    <div class="card-title" style="color:#93c5fd; margin-bottom:10px;" id="teacher-form-title">➕ Add Teacher Details</div>
+    <input type="hidden" id="teacher-edit-id" value="">
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px;">
+      <div class="form-group">
+        <label>Teacher Full Name *</label>
+        <input type="text" id="t-name" class="form-control" placeholder="e.g. Mr. Rajesh Verma">
+      </div>
+      <div class="form-group">
+        <label>Mobile Number (10 digits) *</label>
+        <input type="tel" id="t-mobile" class="form-control" placeholder="e.g. 9876543210" maxlength="10">
+      </div>
+      <div class="form-group">
+        <label>Email ID *</label>
+        <input type="email" id="t-email" class="form-control" placeholder="e.g. rajesh@gmail.com">
+      </div>
+      <div class="form-group">
+        <label>Subject(s) Taught</label>
+        <input type="text" id="t-subject" class="form-control" placeholder="e.g. Physics, Maths">
+      </div>
+      <div class="form-group">
+        <label>Qualification</label>
+        <input type="text" id="t-qualification" class="form-control" placeholder="e.g. M.Sc, B.Ed">
+      </div>
+      <div class="form-group">
+        <label>Role / Designation</label>
+        <select id="t-designation" class="form-control">
+          <option value="Class Teacher">Class Teacher</option>
+          <option value="Subject Teacher">Subject Teacher</option>
+          <option value="Head of Department">Head of Department</option>
+          <option value="Principal">Principal</option>
+          <option value="Vice Principal">Vice Principal</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Assigned Class (if Class Teacher)</label>
+        <select id="t-class" class="form-control"></select>
+      </div>
+      <div class="form-group">
+        <label>Joining Date</label>
+        <input type="date" id="t-joining" class="form-control">
+      </div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="saveTeacherProfile()">💾 Save Teacher</button>
+      <button class="btn btn-dark" id="btn-cancel-teacher-edit" style="display:none;" onclick="resetTeacherForm()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Search / Filter Teachers -->
+  <div class="card" style="padding:10px 14px; display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+    <input type="text" id="teacher-search-input" class="form-control" style="flex:1; min-width:180px;" placeholder="🔎 Search teacher by name, subject or mobile..." oninput="renderTeachersCorner()">
+    <button class="btn btn-dark btn-sm" onclick="exportTeachersExcel()">📥 Export Excel</button>
+  </div>
+
+  <div id="teachers-directory-list"></div>
 </section>
 
 <!-- 8. ADMIN: USERS & APPROVALS VIEW -->
@@ -2039,6 +2141,7 @@ function switchView(viewId, title) {
   if (viewId === 'profiles') renderProfilesList();
   if (viewId === 'classes') renderClassesManager();
   if (viewId === 'users') renderUsersView();
+  if (viewId === 'teachers') renderTeachersCorner();
   if (viewId === 'attendance') document.getElementById('central-title').innerText = `${getActiveClassObj().name} Attendance`;
 
   toggleDrawer();
@@ -3578,13 +3681,19 @@ function requireAdminPermission() {
 
 function switchAuthTab(tab) {
   const isLogin = (tab === 'login');
+  const isSignup = (tab === 'signup');
+  const isForgot = (tab === 'forgot');
   document.getElementById('tab-login-btn').classList.toggle('active', isLogin);
-  document.getElementById('tab-signup-btn').classList.toggle('active', !isLogin);
+  document.getElementById('tab-signup-btn').classList.toggle('active', isSignup);
   document.getElementById('login-form').style.display = isLogin ? 'block' : 'none';
-  document.getElementById('signup-form').style.display = isLogin ? 'none' : 'block';
+  document.getElementById('signup-form').style.display = isSignup ? 'block' : 'none';
+  const forgotForm = document.getElementById('forgot-form');
+  if (forgotForm) forgotForm.style.display = isForgot ? 'block' : 'none';
   document.getElementById('login-error').innerText = '';
   document.getElementById('signup-msg').innerText = '';
-  if (!isLogin) populateSignupClasses();
+  const fMsg = document.getElementById('forgot-msg');
+  if (fMsg) fMsg.innerText = '';
+  if (isSignup) populateSignupClasses();
 }
 
 function toggleSignupClassField() {
@@ -3604,7 +3713,12 @@ function handleLogin(e) {
   const uname = document.getElementById('login-username').value.trim().toLowerCase();
   const pwd = document.getElementById('login-password').value;
   const users = getUsersDB();
-  const found = users.find(u => u.username.toLowerCase() === uname && u.password === pwd);
+  const found = users.find(u =>
+    ((u.username && u.username.toLowerCase() === uname) ||
+     (u.mobile && u.mobile === uname) ||
+     (u.email && u.email.toLowerCase() === uname)) &&
+    u.password === pwd
+  );
 
   if (!found) {
     document.getElementById('login-error').innerText = 'Invalid username or password.';
@@ -3628,21 +3742,39 @@ function handleLogin(e) {
 function handleSignup(e) {
   e.preventDefault();
   const name = document.getElementById('signup-name').value.trim();
-  const username = document.getElementById('signup-username').value.trim().toLowerCase();
+  const mobile = document.getElementById('signup-mobile').value.trim();
+  const email = document.getElementById('signup-email').value.trim().toLowerCase();
   const password = document.getElementById('signup-password').value;
   const role = document.getElementById('signup-role').value;
   const classId = (role === 'teacher') ? document.getElementById('signup-class').value : 'ALL';
+  const msg = document.getElementById('signup-msg');
+
+  if (!/^[0-9]{10}$/.test(mobile)) {
+    msg.style.color = '#f87171';
+    msg.innerText = 'Please enter a valid 10-digit mobile number.';
+    return;
+  }
+  if (!email.includes('@')) {
+    msg.style.color = '#f87171';
+    msg.innerText = 'Please enter a valid email address.';
+    return;
+  }
 
   const users = getUsersDB();
-  if (users.some(u => u.username.toLowerCase() === username)) {
-    const msg = document.getElementById('signup-msg');
+  if (users.some(u =>
+    (u.username && u.username.toLowerCase() === mobile) ||
+    (u.mobile && u.mobile === mobile) ||
+    (u.email && u.email.toLowerCase() === email)
+  )) {
     msg.style.color = '#f87171';
-    msg.innerText = 'This username/mobile is already registered.';
+    msg.innerText = 'This mobile number or email ID is already registered.';
     return;
   }
 
   users.push({
-    username,
+    username: mobile,
+    mobile,
+    email,
     password,
     name,
     role,
@@ -3651,10 +3783,63 @@ function handleSignup(e) {
   });
   saveUsersDB(users);
 
-  const msg = document.getElementById('signup-msg');
+  // Also add to Teachers Corner directory if signing up as a teacher
+  if (role === 'teacher') {
+    const teachers = getTeachersDB();
+    if (!teachers.some(t => t.mobile === mobile || (t.email && t.email.toLowerCase() === email))) {
+      teachers.push({
+        id: 't_' + Date.now(),
+        name,
+        mobile,
+        email,
+        subject: '',
+        qualification: '',
+        designation: 'Class Teacher',
+        classId: classId,
+        joiningDate: new Date().toISOString().split('T')[0]
+      });
+      saveTeachersDB(teachers);
+    }
+  }
+
   msg.style.color = '#34d399';
   msg.innerText = 'Account request sent! Ask Admin (Mr. Aksham Parmar) to approve it.';
   document.getElementById('signup-form').reset();
+}
+
+function handleForgotPassword(e) {
+  e.preventDefault();
+  const mobile = document.getElementById('forgot-mobile').value.trim();
+  const email = document.getElementById('forgot-email').value.trim().toLowerCase();
+  const newPwd = document.getElementById('forgot-new-password').value;
+  const confirmPwd = document.getElementById('forgot-confirm-password').value;
+  const msg = document.getElementById('forgot-msg');
+
+  if (newPwd !== confirmPwd) {
+    msg.style.color = '#f87171';
+    msg.innerText = 'Passwords do not match.';
+    return;
+  }
+
+  const users = getUsersDB();
+  const user = users.find(u =>
+    ((u.mobile && u.mobile === mobile) || u.username === mobile) &&
+    (u.email && u.email.toLowerCase() === email)
+  );
+
+  if (!user) {
+    msg.style.color = '#f87171';
+    msg.innerText = 'No account found matching that Mobile Number and Email ID.';
+    return;
+  }
+
+  user.password = newPwd;
+  saveUsersDB(users);
+
+  msg.style.color = '#34d399';
+  msg.innerText = 'Password reset successfully! You can now sign in.';
+  document.getElementById('forgot-form').reset();
+  setTimeout(() => switchAuthTab('login'), 1500);
 }
 
 function handleLogout() {
@@ -3738,7 +3923,7 @@ function renderUsersView() {
       <div class="student-item" style="flex-direction:column; align-items:stretch; gap:8px;">
         <div>
           <div class="s-name">${u.name} <span class="tag">${u.role.toUpperCase()}</span></div>
-          <div class="s-sub">Username: ${u.username} • Requested Class: <b>${getClsName(u.assignedClassId)}</b></div>
+          <div class="s-sub">📱 ${u.mobile || u.username} • ✉️ ${u.email || '—'} • Class: <b>${getClsName(u.assignedClassId)}</b></div>
         </div>
         <div style="display:flex; gap:6px; justify-content:flex-end;">
           <button class="btn btn-success-subtle btn-sm" onclick="approveUser('${u.username}')">✅ Approve</button>
@@ -3752,7 +3937,7 @@ function renderUsersView() {
     <div class="student-item" style="flex-direction:column; align-items:stretch; gap:8px;">
       <div>
         <div class="s-name">${u.name} <span class="role-badge ${u.role === 'admin' ? 'role-admin' : (u.role === 'teacher' ? 'role-teacher' : 'role-viewer')}">${u.role.toUpperCase()}</span></div>
-        <div class="s-sub">Username: ${u.username} • Access: <b>${getClsName(u.assignedClassId)}</b></div>
+        <div class="s-sub">📱 ${u.mobile || u.username} • ✉️ ${u.email || '—'} • Access: <b>${getClsName(u.assignedClassId)}</b></div>
       </div>
       ${u.role !== 'admin' ? `
       <div style="display:flex; gap:6px; justify-content:flex-end;">
@@ -3839,8 +4024,8 @@ function bootPortalWithAuth() {
 // ------------------------------------------------------------------
 const STORE_SB_URL = 'gps_supabase_url_v1';
 const STORE_SB_KEY = 'gps_supabase_anon_key_v1';
-const DEFAULT_SB_URL = '';
-const DEFAULT_SB_KEY = '';
+const DEFAULT_SB_URL = 'https://zrwbyamvjcxpanmqargw.supabase.co';
+const DEFAULT_SB_KEY = 'sb_publishable_tTOtQ710B08V4pMYxJ3h1A_MTELOTM4';
 
 let sbClient = null;
 let sbConnected = false;
@@ -3970,6 +4155,7 @@ async function syncAllFromSupabase(manual = false) {
       renderMarksInputs();
       if (document.getElementById('users-view').classList.contains('active')) renderUsersView();
       if (document.getElementById('classes-view').classList.contains('active')) renderClassesManager();
+      if (document.getElementById('teachers-view') && document.getElementById('teachers-view').classList.contains('active')) renderTeachersCorner();
       if (manual) showToast(`Synced ${data.length} records from cloud!`);
     } else if (manual) {
       showToast('Cloud is empty — tap "Push Local to Cloud" to upload.');
@@ -4016,6 +4202,232 @@ bootPortalWithAuth = async function() {
   }
   _origBootWithAuth();
 };
+
+
+// ------------------------------------------------------------------
+// TEACHERS CORNER / STAFF DIRECTORY (Synced with Supabase)
+// ------------------------------------------------------------------
+const STORE_TEACHERS = 'gps_teachers_directory_v1';
+
+const defaultTeachersList = [
+  {
+    id: 't_aksham',
+    name: 'Mr. Aksham Parmar',
+    mobile: '',
+    email: '',
+    subject: 'Chemistry, English',
+    qualification: '',
+    designation: 'Class Teacher',
+    classId: 'c12',
+    joiningDate: ''
+  }
+];
+
+function getTeachersDB() {
+  const raw = localStorage.getItem(STORE_TEACHERS);
+  if (raw) {
+    try {
+      const list = JSON.parse(raw);
+      if (Array.isArray(list) && list.length > 0) return list;
+    } catch (e) {}
+  }
+  const initData = JSON.parse(JSON.stringify(defaultTeachersList));
+  localStorage.setItem(STORE_TEACHERS, JSON.stringify(initData));
+  return initData;
+}
+
+function saveTeachersDB(list) {
+  localStorage.setItem(STORE_TEACHERS, JSON.stringify(list));
+  if (typeof cloudUpsertKey === 'function') {
+    cloudUpsertKey(STORE_TEACHERS, list);
+  }
+}
+
+function populateTeacherClassDropdown() {
+  const sel = document.getElementById('t-class');
+  if (!sel) return;
+  const classes = getSchoolClassesDB();
+  sel.innerHTML = '<option value="">None / Subject Only</option>' +
+    classes.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+}
+
+function renderTeachersCorner() {
+  populateTeacherClassDropdown();
+  const addCard = document.getElementById('add-teacher-card');
+  if (addCard) addCard.style.display = isAdmin() ? 'block' : 'none';
+
+  const list = getTeachersDB();
+  const q = (document.getElementById('teacher-search-input')?.value || '').toLowerCase().trim();
+  const filtered = q
+    ? list.filter(t =>
+        (t.name || '').toLowerCase().includes(q) ||
+        (t.mobile || '').toLowerCase().includes(q) ||
+        (t.email || '').toLowerCase().includes(q) ||
+        (t.subject || '').toLowerCase().includes(q) ||
+        (t.designation || '').toLowerCase().includes(q)
+      )
+    : list;
+
+  const stat = document.getElementById('total-teachers-stat');
+  if (stat) stat.innerText = `${list.length} Teacher${list.length === 1 ? '' : 's'}`;
+
+  const classes = getSchoolClassesDB();
+  const getClsName = (id) => {
+    if (!id) return '—';
+    const c = classes.find(x => x.id === id);
+    return c ? c.name : id;
+  };
+
+  const container = document.getElementById('teachers-directory-list');
+  if (!container) return;
+
+  if (filtered.length === 0) {
+    container.innerHTML = '<div class="card" style="text-align:center; color:#9ca3af; font-size:0.85rem;">No teachers found.</div>';
+    return;
+  }
+
+  container.innerHTML = filtered.map(t => `
+    <div class="card" style="margin-bottom:10px; border-color:rgba(59,130,246,0.3);">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+        <div>
+          <div style="font-size:1rem; font-weight:700; color:#fff;">
+            ${t.name}
+            <span class="tag tag-pcm" style="margin-left:6px; font-size:0.65rem;">${t.designation || 'Teacher'}</span>
+          </div>
+          <div style="font-size:0.8rem; color:#cbd5e1; margin-top:4px;">
+            ${t.subject ? `📚 <b>${t.subject}</b>` : ''}
+            ${t.qualification ? ` • 🎓 ${t.qualification}` : ''}
+          </div>
+          <div style="font-size:0.78rem; color:#93c5fd; margin-top:4px;">
+            ${t.mobile ? `📱 <a href="tel:${t.mobile}" style="color:#93c5fd; text-decoration:none;">${t.mobile}</a>` : '📱 Not added'}
+            ${t.email ? ` • ✉️ ${t.email}` : ''}
+          </div>
+          <div style="font-size:0.74rem; color:#9ca3af; margin-top:3px;">
+            Class: <b>${getClsName(t.classId)}</b>${t.joiningDate ? ` • Joined: ${t.joiningDate}` : ''}
+          </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          ${t.mobile ? `<a href="https://wa.me/91${t.mobile}" target="_blank" class="btn btn-wa btn-sm" style="padding:5px 9px;">WhatsApp</a>` : ''}
+          ${isAdmin() ? `
+            <button class="btn btn-dark btn-sm" onclick="editTeacherProfile('${t.id}')">✏️</button>
+            <button class="btn btn-danger-subtle btn-sm" onclick="deleteTeacherProfile('${t.id}')">🗑️</button>
+          ` : ''}
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function saveTeacherProfile() {
+  if (!requireAdminPermission()) return;
+  const editId = document.getElementById('teacher-edit-id').value;
+  const name = document.getElementById('t-name').value.trim();
+  const mobile = document.getElementById('t-mobile').value.trim();
+  const email = document.getElementById('t-email').value.trim().toLowerCase();
+  const subject = document.getElementById('t-subject').value.trim();
+  const qualification = document.getElementById('t-qualification').value.trim();
+  const designation = document.getElementById('t-designation').value;
+  const classId = document.getElementById('t-class').value;
+  const joiningDate = document.getElementById('t-joining').value;
+
+  if (!name || !mobile) {
+    alert('Please enter Teacher Name and Mobile Number.');
+    return;
+  }
+
+  const list = getTeachersDB();
+  if (editId) {
+    const idx = list.findIndex(t => t.id === editId);
+    if (idx !== -1) {
+      list[idx] = { id: editId, name, mobile, email, subject, qualification, designation, classId, joiningDate };
+    }
+  } else {
+    list.push({
+      id: 't_' + Date.now(),
+      name,
+      mobile,
+      email,
+      subject,
+      qualification,
+      designation,
+      classId,
+      joiningDate
+    });
+  }
+
+  saveTeachersDB(list);
+  resetTeacherForm();
+  renderTeachersCorner();
+  showToast(editId ? 'Teacher updated!' : 'Teacher added to directory!');
+}
+
+function editTeacherProfile(id) {
+  if (!requireAdminPermission()) return;
+  const t = getTeachersDB().find(x => x.id === id);
+  if (!t) return;
+  populateTeacherClassDropdown();
+  document.getElementById('teacher-edit-id').value = t.id;
+  document.getElementById('t-name').value = t.name || '';
+  document.getElementById('t-mobile').value = t.mobile || '';
+  document.getElementById('t-email').value = t.email || '';
+  document.getElementById('t-subject').value = t.subject || '';
+  document.getElementById('t-qualification').value = t.qualification || '';
+  document.getElementById('t-designation').value = t.designation || 'Class Teacher';
+  document.getElementById('t-class').value = t.classId || '';
+  document.getElementById('t-joining').value = t.joiningDate || '';
+  document.getElementById('teacher-form-title').innerText = '✏️ Edit Teacher Details';
+  document.getElementById('btn-cancel-teacher-edit').style.display = 'inline-flex';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetTeacherForm() {
+  document.getElementById('teacher-edit-id').value = '';
+  document.getElementById('t-name').value = '';
+  document.getElementById('t-mobile').value = '';
+  document.getElementById('t-email').value = '';
+  document.getElementById('t-subject').value = '';
+  document.getElementById('t-qualification').value = '';
+  document.getElementById('t-designation').value = 'Class Teacher';
+  document.getElementById('t-class').value = '';
+  document.getElementById('t-joining').value = '';
+  document.getElementById('teacher-form-title').innerText = '➕ Add Teacher Details';
+  document.getElementById('btn-cancel-teacher-edit').style.display = 'none';
+}
+
+function deleteTeacherProfile(id) {
+  if (!requireAdminPermission()) return;
+  if (!confirm('Remove this teacher from the directory?')) return;
+  const list = getTeachersDB().filter(t => t.id !== id);
+  saveTeachersDB(list);
+  renderTeachersCorner();
+  showToast('Teacher removed.');
+}
+
+function exportTeachersExcel() {
+  const list = getTeachersDB();
+  const classes = getSchoolClassesDB();
+  const rows = list.map((t, i) => ({
+    "S.No": i + 1,
+    "Teacher Name": t.name || '',
+    "Mobile Number": t.mobile || '',
+    "Email ID": t.email || '',
+    "Subject(s)": t.subject || '',
+    "Qualification": t.qualification || '',
+    "Designation": t.designation || '',
+    "Assigned Class": (classes.find(c => c.id === t.classId) || {}).name || '',
+    "Joining Date": t.joiningDate || ''
+  }));
+  if (typeof XLSX === 'undefined') {
+    let csv = Object.keys(rows[0] || {}).join(',') + '\n';
+    rows.forEach(r => { csv += Object.values(r).map(v => `"${v}"`).join(',') + '\n'; });
+    downloadBlobFile(csv, 'text/csv', 'GPS_Teachers_Directory.csv');
+    return;
+  }
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Teachers");
+  XLSX.writeFile(wb, "GPS_Teachers_Directory.xlsx");
+}
 
 window.onload = bootPortalWithAuth;
 </script>

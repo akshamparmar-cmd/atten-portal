@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gps-portal-v12';
+const CACHE_NAME = 'gps-portal-v14';
 const ASSETS = [
   './',
   './index.html',
