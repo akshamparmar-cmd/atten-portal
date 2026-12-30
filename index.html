@@ -459,7 +459,7 @@
     <div class="nav-item" onclick="switchView('summary', 'Attendance Records')">📊 Attendance Records</div>
     <div class="nav-item" onclick="switchView('marks', 'Marks & Progression')">📝 Marks Progression</div>
     <div class="nav-item" onclick="switchView('fees', 'Fee Management')">💳 Fee Management</div>
-    <div class="nav-item" onclick="switchView('ptm', 'PTM Notice Blast')">📢 PTM Notice Blast</div>
+    <div class="nav-item" onclick="switchView('ptm', 'PTM Notice Blast')">📢 Bulk Notices (WA / SMS)</div>
     <div class="nav-item" onclick="switchView('import', 'Auto Excel Sync')">⚡ Auto Excel Import</div>
     <div class="nav-item" onclick="switchView('profiles', 'Student Profiles')">👤 Student Profiles</div>
     <div class="nav-item" id="nav-teachers-item" onclick="switchView('teachers', 'Teachers Corner')">👩‍🏫 Teachers Corner</div>
@@ -496,7 +496,10 @@
       <div class="card-title" style="color:#34d399;">⚡ Automated Absentee WhatsApp Blast</div>
     </div>
     <p id="absent-count-desc" style="font-size:0.8rem; color:#a7f3d0; margin-bottom:10px;">Checking absentees...</p>
-    <button class="btn btn-wa btn-full" onclick="executeAbsenteeBlast()">📲 Blast Absence Alert to Parents</button>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-wa" style="flex:1;" onclick="executeAbsenteeBlast('whatsapp')">📲 Bulk WhatsApp</button>
+      <button class="btn btn-primary" style="flex:1;" onclick="executeAbsenteeBlast('sms')">💬 Bulk SMS</button>
+    </div>
   </div>
 
     <!-- Declared Holiday Card (shown on declared holidays) -->
@@ -625,7 +628,10 @@
       <div class="card-title" style="color:#fbbf24;">⚡ 1-Click Pending Fee Blast (Hindi)</div>
     </div>
     <p id="fee-pending-metric" style="font-size:0.8rem; color:#fde68a; margin-bottom:10px;">Scanning records...</p>
-    <button class="btn btn-wa btn-full" onclick="executeFeeReminderBlast()">📢 Send Hindi Fee Blast to Pending Students</button>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-wa" style="flex:1;" onclick="executeFeeReminderBlast('whatsapp')">📲 Bulk WhatsApp (Hindi)</button>
+      <button class="btn btn-primary" style="flex:1;" onclick="executeFeeReminderBlast('sms')">💬 Bulk SMS (Hindi)</button>
+    </div>
   </div>
 
   <div class="card">
@@ -665,9 +671,30 @@
       <input type="text" id="ptm-venue-input" class="form-control" value="Class 12th Room / School Campus">
     </div>
 
-    <button class="btn btn-wa btn-full" onclick="executePtmNoticeBlast()">
-      📲 Blast PTM Notice to All Parents (WhatsApp)
-    </button>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-wa" style="flex:1;" onclick="executePtmNoticeBlast('whatsapp')">📲 Bulk WhatsApp PTM</button>
+      <button class="btn btn-primary" style="flex:1;" onclick="executePtmNoticeBlast('sms')">💬 Bulk SMS PTM</button>
+    </div>
+  </div>
+
+  <!-- Custom Bulk Notice Card (WhatsApp & SMS) -->
+  <div class="card" style="background: linear-gradient(145deg, #172554, #111827); border-color: rgba(14, 165, 233, 0.4);">
+    <div class="card-title" style="color:#38bdf8; margin-bottom:6px;">✉️ Custom Bulk Notice (WhatsApp & SMS)</div>
+    <p style="font-size:0.78rem; color:#cbd5e1; margin-bottom:10px;">
+      Type any custom notice in English or Hindi. Use <b>{name}</b> to automatically insert each student's name.
+    </p>
+    <div class="form-group">
+      <label>Notice Title</label>
+      <input type="text" id="custom-notice-title" class="form-control" placeholder="e.g. Holiday Notice / Exam Schedule">
+    </div>
+    <div class="form-group">
+      <label>Message Body</label>
+      <textarea id="custom-notice-body" class="form-control" rows="4" placeholder="Dear Parent of {name}, school will remain closed tomorrow due to..."></textarea>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+      <button class="btn btn-wa" style="flex:1;" onclick="executeCustomBulkNotice('whatsapp')">📲 Bulk WhatsApp Notice</button>
+      <button class="btn btn-primary" style="flex:1;" onclick="executeCustomBulkNotice('sms')">💬 Bulk SMS Notice</button>
+    </div>
   </div>
 </section>
 
@@ -2549,24 +2576,48 @@ function printWeeklyAttendancePDF() {
 let blastQueue = [];
 let blastCurIdx = 0;
 let blastActiveType = '';
+let blastChannel = 'whatsapp'; // 'whatsapp' | 'sms'
 
-function executeAbsenteeBlast() {
+function buildSmsUrl(phone, plainMsg) {
+  return `sms:+91${phone}?body=${encodeURIComponent(plainMsg)}`;
+}
+
+function buildWaUrl(phone, waMsg) {
+  return `https://wa.me/91${phone}?text=${encodeURIComponent(waMsg)}`;
+}
+
+function stripWaFormatting(str) {
+  return str.replace(/\*/g, '');
+}
+
+function executeAbsenteeBlast(channel = 'whatsapp') {
+  blastChannel = channel;
   const d = document.getElementById('att-date').value;
   const dispDate = formatDateDisplay(d);
+  const clsName = getActiveClassObj().name;
+  const teacherName = getActiveClassObj().classTeacher || 'Not Assigned';
 
   blastQueue = students.filter(s => curDateAtt[s.id] === 'A').map(s => {
-    const msg = 
+    const waMsg = 
 `📢 *ABSENCE ALERT / अनुपस्थिति सूचना*
 
 Dear Parent,
-Your ward *${s.name}* was marked *ABSENT* in ${getActiveClassObj().name} on *${dispDate}*.
+Your ward *${s.name}* was marked *ABSENT* in ${clsName} on *${dispDate}*.
 
 प्रिय अभिभावक,
-आपका बच्चा *${s.name}* आज दिनांक *${dispDate}* को ${getActiveClassObj().name} में *अनुपस्थित (ABSENT)* रहा है।
+आपका बच्चा *${s.name}* आज दिनांक *${dispDate}* को ${clsName} में *अनुपस्थित (ABSENT)* रहा है।
 
 —
-Class Teacher: *${getActiveClassObj().classTeacher || 'Not Assigned'}*`;
-    return { id: s.id, name: s.name, phone: s.phone, url: `https://wa.me/91${s.phone}?text=${encodeURIComponent(msg)}`, sent: false };
+Class Teacher: *${teacherName}*`;
+    const plainMsg = stripWaFormatting(waMsg);
+    return {
+      id: s.id,
+      name: s.name,
+      phone: s.phone,
+      waUrl: buildWaUrl(s.phone, waMsg),
+      smsUrl: buildSmsUrl(s.phone, plainMsg),
+      sent: false
+    };
   });
 
   if (blastQueue.length === 0) {
@@ -2574,10 +2625,11 @@ Class Teacher: *${getActiveClassObj().classTeacher || 'Not Assigned'}*`;
     return;
   }
 
-  launchBlastRunner("Absence Alert Blast");
+  launchBlastRunner(channel === 'sms' ? "Absence Alert Bulk SMS" : "Absence Alert Bulk WhatsApp");
 }
 
-function executeFeeReminderBlast() {
+function executeFeeReminderBlast(channel = 'whatsapp') {
+  blastChannel = channel;
   const fees = getFeesDB();
   const pendingList = students.filter(s => fees[s.id] && fees[s.id].status === 'Pending' && Number(fees[s.id].amount) > 0);
 
@@ -2586,6 +2638,9 @@ function executeFeeReminderBlast() {
     return;
   }
 
+  const clsName = getActiveClassObj().name;
+  const teacherName = getActiveClassObj().classTeacher || 'Not Assigned';
+
   blastQueue = pendingList.map(s => {
     const f = fees[s.id];
     const hindiMsg = 
@@ -2593,21 +2648,29 @@ function executeFeeReminderBlast() {
 
 सादर अभिवादन,
 प्रिय अभिभावक,
-सूचित किया जाता है कि आपके बच्चे *${s.name}* (कक्षा 12वीं) की विद्यालय शुल्क (School Fee) *₹${Number(f.amount).toLocaleString('en-IN')}* बकाया है।
+सूचित किया जाता है कि आपके बच्चे *${s.name}* (${clsName}) की विद्यालय शुल्क (School Fee) *₹${Number(f.amount).toLocaleString('en-IN')}* बकाया है।
 
 कृपया समय पर बकाया शुल्क जमा कराने का कष्ट करें। यदि आप शुल्क जमा करा चुके हैं तो कृपया इस संदेश को अनदेखा करें।
 
 धन्यवाद।
 —
-कक्षा अध्यापक: *${getActiveClassObj().classTeacher || 'Not Assigned'}*`;
-
-    return { id: s.id, name: s.name, phone: s.phone, url: `https://wa.me/91${s.phone}?text=${encodeURIComponent(hindiMsg)}`, sent: false };
+कक्षा अध्यापक: *${teacherName}*`;
+    const plainMsg = stripWaFormatting(hindiMsg);
+    return {
+      id: s.id,
+      name: s.name,
+      phone: s.phone,
+      waUrl: buildWaUrl(s.phone, hindiMsg),
+      smsUrl: buildSmsUrl(s.phone, plainMsg),
+      sent: false
+    };
   });
 
-  launchBlastRunner("Fee Reminder Blast");
+  launchBlastRunner(channel === 'sms' ? "Fee Reminder Bulk SMS" : "Fee Reminder Bulk WhatsApp");
 }
 
-function executePtmNoticeBlast() {
+function executePtmNoticeBlast(channel = 'whatsapp') {
+  blastChannel = channel;
   const rawDate = document.getElementById('ptm-date-input').value;
   if (!rawDate) {
     alert("Please select the PTM date!");
@@ -2616,6 +2679,8 @@ function executePtmNoticeBlast() {
   const ptmDate = formatDateDisplay(rawDate);
   const ptmTime = document.getElementById('ptm-time-input').value.trim();
   const ptmVenue = document.getElementById('ptm-venue-input').value.trim();
+  const clsName = getActiveClassObj().name;
+  const teacherName = getActiveClassObj().classTeacher || 'Mr. Aksham Parmar';
 
   blastQueue = students.map(s => {
     const ptmMsg = 
@@ -2623,7 +2688,7 @@ function executePtmNoticeBlast() {
 
 सादर अभिवादन,
 प्रिय अभिभावक,
-सूचित किया जाता है कि कक्षा 12वीं की अभिभावक-शिक्षक बैठक (PTM) दिनांक *${ptmDate}* को प्रातः *${ptmTime}* बजे आयोजित की जा रही है।
+सूचित किया जाता है कि ${clsName} की अभिभावक-शिक्षक बैठक (PTM) दिनांक *${ptmDate}* को प्रातः *${ptmTime}* बजे आयोजित की जा रही है।
 
 स्थान: *${ptmVenue}*
 
@@ -2631,19 +2696,59 @@ function executePtmNoticeBlast() {
 
 धन्यवाद।
 —
-कक्षा अध्यापक: *श्री अक्षम परमार*
-*कक्षा 12वीं*`;
-
-    return { id: s.id, name: s.name, phone: s.phone, url: `https://wa.me/91${s.phone}?text=${encodeURIComponent(ptmMsg)}`, sent: false };
+कक्षा अध्यापक: *${teacherName}*
+*${clsName}*`;
+    const plainMsg = stripWaFormatting(ptmMsg);
+    return {
+      id: s.id,
+      name: s.name,
+      phone: s.phone,
+      waUrl: buildWaUrl(s.phone, ptmMsg),
+      smsUrl: buildSmsUrl(s.phone, plainMsg),
+      sent: false
+    };
   });
 
-  launchBlastRunner("PTM Meeting Notice Blast");
+  launchBlastRunner(channel === 'sms' ? "PTM Notice Bulk SMS" : "PTM Notice Bulk WhatsApp");
+}
+
+function executeCustomBulkNotice(channel = 'whatsapp') {
+  blastChannel = channel;
+  const title = (document.getElementById('custom-notice-title').value || 'SCHOOL NOTICE').trim();
+  const body = (document.getElementById('custom-notice-body').value || '').trim();
+  if (!body) {
+    alert("Please type a message body first.");
+    return;
+  }
+  if (!students || students.length === 0) {
+    alert("No students found in the active class.");
+    return;
+  }
+  const clsName = getActiveClassObj().name;
+  const teacherName = getActiveClassObj().classTeacher || 'Mr. Aksham Parmar';
+
+  blastQueue = students.map(s => {
+    const personalizedBody = body.replace(/\{name\}/gi, s.name);
+    const waMsg = `📢 *${title}*\n\n${personalizedBody}\n\n—\n*${clsName}* • ${teacherName}\nGangoh Public School`;
+    const plainMsg = stripWaFormatting(waMsg);
+    return {
+      id: s.id,
+      name: s.name,
+      phone: s.phone,
+      waUrl: buildWaUrl(s.phone, waMsg),
+      smsUrl: buildSmsUrl(s.phone, plainMsg),
+      sent: false
+    };
+  });
+
+  launchBlastRunner(channel === 'sms' ? `${title} (Bulk SMS)` : `${title} (Bulk WhatsApp)`);
 }
 
 function launchBlastRunner(typeTitle) {
   blastActiveType = typeTitle;
   blastCurIdx = 0;
   document.getElementById('blast-runner-title').innerText = `⚡ ${typeTitle}`;
+  document.getElementById('blast-runner-subtitle').innerText = blastChannel === 'sms' ? 'SMS Queue Dispatcher (Android Messages)' : 'WhatsApp Queue Dispatcher';
   document.getElementById('blast-runner-modal').classList.add('active');
   renderBlastRunnerUI();
 }
@@ -2656,13 +2761,12 @@ function renderBlastRunnerUI() {
   const queueList = document.getElementById('blast-queue-items');
 
   if (blastCurIdx >= total) {
-    // Finished all!
     progressText.innerText = `Completed (${total}/${total})! 🎉`;
     progressBar.style.width = '100%';
     actionCard.innerHTML = `
       <div style="font-size:2rem; margin-bottom:8px;">✅</div>
-      <h3 style="color:#34d399; margin-bottom:6px;">All Messages Sent!</h3>
-      <p style="font-size:0.8rem; color:#9ca3af; margin-bottom:14px;">All ${total} notifications have been dispatched.</p>
+      <h3 style="color:#34d399; margin-bottom:6px;">All Messages Dispatched!</h3>
+      <p style="font-size:0.8rem; color:#9ca3af; margin-bottom:14px;">All ${total} ${blastChannel === 'sms' ? 'SMS' : 'WhatsApp'} notices have been processed.</p>
       <button class="btn btn-primary btn-full" onclick="closeBlastRunner()">Done & Close</button>
     `;
     queueList.innerHTML = blastQueue.map(item => `
@@ -2679,13 +2783,25 @@ function renderBlastRunnerUI() {
   const pct = Math.round((blastCurIdx / total) * 100);
   progressBar.style.width = pct + '%';
 
+  const isSms = (blastChannel === 'sms');
+  const primaryUrl = isSms ? curr.smsUrl : curr.waUrl;
+  const primaryBtnClass = isSms ? 'btn-primary' : 'btn-wa';
+  const primaryLabel = isSms
+    ? `💬 Open SMS & Send (${curr.name}) ➔`
+    : `📲 Open WhatsApp & Send (${curr.name}) ➔`;
+  const altUrl = isSms ? curr.waUrl : curr.smsUrl;
+  const altLabel = isSms ? 'Switch to WhatsApp' : 'Switch to SMS';
+
   actionCard.innerHTML = `
     <div style="font-size:0.78rem; color:#9ca3af; text-transform:uppercase; letter-spacing:0.5px;">Ready to Send (${blastCurIdx + 1}/${total})</div>
     <h2 style="font-size:1.22rem; font-weight:700; color:#fff; margin:4px 0;">${curr.name}</h2>
     <p style="font-size:0.85rem; color:#93c5fd; margin-bottom:14px;">Parent Contact: ${curr.phone}</p>
     
-    <a href="${curr.url}" target="_blank" onclick="advanceBlastQueue()" class="btn btn-wa btn-full" style="padding:14px; font-size:1rem; box-shadow: 0 4px 14px rgba(37,211,102,0.4);">
-      📲 Open WhatsApp & Send (${curr.name}) ➔
+    <a href="${primaryUrl}" ${isSms ? '' : 'target="_blank"'} onclick="advanceBlastQueue()" class="btn ${primaryBtnClass} btn-full" style="padding:14px; font-size:1rem; margin-bottom:8px;">
+      ${primaryLabel}
+    </a>
+    <a href="${altUrl}" ${isSms ? 'target="_blank"' : ''} onclick="advanceBlastQueue()" class="btn btn-dark btn-full" style="padding:9px; font-size:0.82rem;">
+      ${altLabel} for ${curr.name}
     </a>
   `;
 
@@ -2705,7 +2821,6 @@ function renderBlastRunnerUI() {
 function advanceBlastQueue() {
   blastQueue[blastCurIdx].sent = true;
   blastCurIdx++;
-  // Update state so when teacher returns from WhatsApp, the next student is automatically primed!
   setTimeout(() => {
     renderBlastRunnerUI();
   }, 400);
