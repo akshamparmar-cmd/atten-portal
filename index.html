@@ -810,6 +810,65 @@
     font-weight: 700;
   }
 
+
+  /* ================================================================
+     v18 HALF-DAY / EARLY LEAVE TOGGLE & SELECTIVE PROFILE PRINT
+     ================================================================ */
+  .halfday-toggle-btn {
+    padding: 5px 9px;
+    border-radius: 7px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.12);
+    color: #fcd34d;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .halfday-toggle-btn.active {
+    background: #f59e0b;
+    color: #0f172a;
+    border-color: #f59e0b;
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.45);
+  }
+  .halfday-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: rgba(245, 158, 11, 0.22);
+    color: #fde047;
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .profile-print-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: #1e293b;
+    border: 1px solid #374151;
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+  }
+  .profile-checkbox {
+    width: 19px;
+    height: 19px;
+    accent-color: #2563eb;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
 </style>
 </head>
 <body>
@@ -1148,7 +1207,10 @@
 
   <div id="attendance-list"></div>
 
-  <button id="btn-save-attendance" class="btn btn-primary btn-full" style="margin-top:10px;" onclick="saveCurrentAttendance()">💾 Save Today's Attendance</button>
+  <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+  <button id="btn-save-attendance" class="btn btn-primary" style="flex:1; min-width:180px; padding:13px;" onclick="saveCurrentAttendance()">💾 Save Today's Attendance</button>
+  <button id="btn-print-daily-att" class="btn btn-dark" style="flex:1; min-width:180px; padding:13px; border-color:#3b82f6; color:#93c5fd;" onclick="printDailyAttendancePDF()">🖨️ Print Daily Attendance PDF</button>
+</div>
 </section>
 
 <!-- 2. ATTENDANCE SUMMARY VIEW -->
@@ -1361,7 +1423,17 @@
 <section id="profiles-view" class="view">
   <div class="section-banner">
     <span>Student Profiles</span>
-    <span style="color:#60a5fa;">17 Students</span>
+    <span style="color:#60a5fa;" id="profiles-count-stat">17 Students</span>
+  </div>
+  <div class="profile-print-toolbar">
+    <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; font-weight:600; color:#e2e8f0; cursor:pointer;">
+      <input type="checkbox" id="select-all-profiles" class="profile-checkbox" onchange="toggleSelectAllProfiles(this.checked)">
+      Select All (<span id="selected-profiles-count">0</span>)
+    </label>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button class="btn btn-primary btn-sm" onclick="printSelectedProfilesPDF()">🖨️ Print Selected PDF</button>
+      <button class="btn btn-dark btn-sm" onclick="printAllProfilesPDF()">🖨️ Print All PDF</button>
+    </div>
   </div>
   <div id="profile-cards-list"></div>
 </section>
@@ -3082,10 +3154,11 @@ Class Teacher: *${getActiveClassObj().classTeacher || 'Not Assigned'}*`;
     el.className = 'student-item';
     el.innerHTML = `
       <div onclick="openStudentDossier(${s.id})" style="cursor:pointer;">
-        <div class="s-name">${s.id}. ${s.name} ${isTransportStudent(s.id) ? '<span class="van-badge" title="Transport / School Van">🚐 VAN</span>' : ''} ↗</div>
+        <div class="s-name">${s.id}. ${s.name} ${isTransportStudent(s.id) ? '<span class="van-badge" title="Transport / School Van">🚐 VAN</span>' : ''}${getHalfDayInfo(d, s.id) ? '<span class="halfday-badge">🚪 LEFT ' + getHalfDayInfo(d, s.id).time + '</span>' : ''} ↗</div>
         <div class="s-sub">${s.father} • ${s.phone}</div>
         <div style="margin-top:4px;">${getStreamBadge(s.stream)}</div>
         ${(!isSunday && !isHoliday && isA) ? `<br><a href="${waLink}" target="_blank" class="btn btn-wa btn-sm" style="margin-top:6px;">📲 Notify Parent</a>` : ''}
+        ${(!isSunday && !isHoliday && st === 'P') ? `<br><button type="button" class="halfday-toggle-btn ${getHalfDayInfo(d, s.id) ? 'active' : ''}" onclick="event.stopPropagation(); toggleHalfDayLeave(${s.id})">${getHalfDayInfo(d, s.id) ? '🚪 Left Early: ' + getHalfDayInfo(d, s.id).time : '🚪 Half Day / Early Leave'}</button>` : ''}
       </div>
       ${isSunday ? `<span style="color:#f87171; font-weight:700; font-size:0.8rem;">Sunday</span>` : 
         (isHoliday ? `<span style="color:#fbbf24; font-weight:700; font-size:0.8rem;">H (${holidayOccasion || 'Holiday'})</span>` : `
@@ -4228,30 +4301,39 @@ function renderProfilesList() {
   const container = document.getElementById('profile-cards-list');
   container.innerHTML = '';
   const attDB = getAttDB();
-  const dates = Object.keys(attDB);
+  const holidays = getHolidaysDB();
+  const workingDates = Object.keys(attDB).filter(d => !holidays[d]);
+  const statEl = document.getElementById('profiles-count-stat');
+  if (statEl) statEl.innerText = `${students.length} Student${students.length === 1 ? '' : 's'}`;
 
   students.forEach(s => {
     let p = 0;
-    dates.forEach(d => { if (attDB[d] && attDB[d][s.id] === 'P') p++; });
-    const pct = dates.length > 0 ? Math.round((p / dates.length) * 100) : 0;
+    workingDates.forEach(d => { if (attDB[d] && attDB[d][s.id] === 'P') p++; });
+    const pct = workingDates.length > 0 ? Math.round((p / workingDates.length) * 100) : 0;
 
     const el = document.createElement('div');
     el.className = 'student-item card-student';
-    el.style.cursor = 'pointer';
-    el.onclick = () => openStudentDossier(s.id);
+    el.style.gap = '10px';
     el.innerHTML = `
-      <div>
-        <div class="s-name">${s.id}. ${s.name}</div>
+      <input type="checkbox" class="profile-checkbox profile-select-cb" data-sid="${s.id}" onchange="updateSelectedProfilesCount()" onclick="event.stopPropagation()">
+      <div style="flex:1; cursor:pointer;" onclick="openStudentDossier(${s.id})">
+        <div class="s-name">${s.id}. ${s.name} ${isTransportStudent(s.id) ? '<span class="van-badge">🚐 VAN</span>' : ''}</div>
         <div class="s-sub">${s.father} • ${s.phone}</div>
         <div>${getStreamBadge(s.stream)}</div>
       </div>
-      <div style="text-align:right;">
+      <div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
         <span style="font-size:0.85rem; font-weight:700; color:${pct>=75?'#34d399':'#f87171'};">${pct}%</span>
-        <div style="font-size:0.75rem; color:#60a5fa; margin-top:2px;">View ➔</div>
+        <div style="display:flex; gap:5px;">
+          <button class="btn btn-dark btn-sm" style="padding:4px 8px; font-size:0.72rem;" onclick="event.stopPropagation(); printSingleProfilePDF(${s.id})" title="Print PDF">🖨️ PDF</button>
+          <button class="btn btn-primary btn-sm" style="padding:4px 8px; font-size:0.72rem;" onclick="event.stopPropagation(); openStudentDossier(${s.id})">View</button>
+        </div>
       </div>
     `;
     container.appendChild(el);
   });
+  const selectAllCb = document.getElementById('select-all-profiles');
+  if (selectAllCb) selectAllCb.checked = false;
+  updateSelectedProfilesCount();
 }
 
 function openStudentDossier(id) {
@@ -4349,7 +4431,8 @@ function openStudentDossier(id) {
         <div>English: <b>${m.eng !== undefined ? m.eng : '-'}/100</b></div>
       </div></div>`;
     }
-  });html += `</div>`;
+  });
+  html += `</div><button class="btn btn-primary btn-full" style="margin-top:12px;" onclick="printSingleProfilePDF(${s.id})">🖨️ Print Student Profile (PDF)</button>`;
   document.getElementById('modal-content').innerHTML = html;
   toggleModal(true);
 }
@@ -5792,6 +5875,267 @@ applyRolePermissions = function() {
     renderDashboard();
   }
 };
+
+
+// ==================================================================
+// v18 HALF-DAY / EARLY LEAVE + DAILY ATTENDANCE PDF + PROFILE PRINT
+// ==================================================================
+const STORE_HALFDAY = 'gps_halfday_leaves_v1';
+
+function getHalfDayDB() {
+  try { return JSON.parse(localStorage.getItem(STORE_HALFDAY) || '{}'); } catch (e) { return {}; }
+}
+
+function saveHalfDayDB(obj) {
+  localStorage.setItem(STORE_HALFDAY, JSON.stringify(obj));
+  if (typeof cloudUpsertKey === 'function') cloudUpsertKey(STORE_HALFDAY, obj);
+}
+
+function getHalfDayKey(dateStr, studentId) {
+  return `${getActiveClassId()}_${dateStr}_${studentId}`;
+}
+
+function getHalfDayInfo(dateStr, studentId) {
+  const db = getHalfDayDB();
+  return db[getHalfDayKey(dateStr, studentId)] || null;
+}
+
+function toggleHalfDayLeave(studentId) {
+  if (!requireEditPermission()) return;
+  const d = document.getElementById('att-date').value;
+  const db = getHalfDayDB();
+  const key = getHalfDayKey(d, studentId);
+  const s = students.find(x => x.id === studentId);
+
+  if (db[key]) {
+    if (!confirm(`Remove half-day / early leave status for ${s ? s.name : 'student'}?`)) return;
+    delete db[key];
+    saveHalfDayDB(db);
+    showToast('Early leave removed.');
+  } else {
+    const now = new Date();
+    const defTime = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+    const reason = prompt(`Mark Half Day / Early Leave for ${s ? s.name : 'student'}:\nEnter reason (e.g. Fever, Medical, Parent Pickup, Urgent Work):`, 'Half Day / Parent Pickup');
+    if (reason === null) return;
+    const pickedBy = prompt('Picked up by / Note (optional):', 'Parent') || '';
+    db[key] = {
+      time: defTime,
+      reason: reason.trim() || 'Early Leave',
+      pickedBy: pickedBy.trim()
+    };
+    saveHalfDayDB(db);
+    showToast(`Marked Early Leave (${defTime})!`);
+  }
+  const isSunday = (getDayOfWeekName(d) === 'Sunday');
+  const holidays = getHolidaysDB();
+  renderAttendanceList(isSunday, !!holidays[d], holidays[d] || '');
+}
+
+function printDailyAttendancePDF() {
+  const d = document.getElementById('att-date').value;
+  const dispDate = formatDateDisplay(d);
+  const holidays = getHolidaysDB();
+  const isHoliday = !!holidays[d];
+  const holidayName = holidays[d] || '';
+  const cls = getActiveClassObj();
+
+  let presentCount = 0, absentCount = 0, halfDayCount = 0;
+  const absentNames = [];
+  const halfDayRows = [];
+
+  const rowsHtml = students.map(s => {
+    const st = isHoliday ? 'H' : (curDateAtt[s.id] || 'P');
+    const hd = getHalfDayInfo(d, s.id);
+    if (st === 'P') presentCount++;
+    if (st === 'A') { absentCount++; absentNames.push(`${s.id}. ${s.name}`); }
+    if (hd && st === 'P') {
+      halfDayCount++;
+      halfDayRows.push({ id: s.id, name: s.name, time: hd.time, reason: hd.reason, pickedBy: hd.pickedBy });
+    }
+    const vanTag = isTransportStudent(s.id) ? ' <span style="background:#fef08a;color:#713f12;padding:1px 5px;border-radius:4px;font-size:9px;font-weight:bold;">VAN</span>' : '';
+    const statusText = st === 'H' ? `Holiday (${holidayName})` : (st === 'A' ? 'ABSENT' : (hd ? `PRESENT (Left Early @ ${hd.time})` : 'PRESENT'));
+    const statusColor = st === 'A' ? '#dc2626' : (hd ? '#d97706' : (st === 'H' ? '#ca8a04' : '#16a34a'));
+    const remark = hd ? `${hd.reason}${hd.pickedBy ? ' • By: ' + hd.pickedBy : ''}` : (st === 'A' ? 'Absent' : '—');
+    return `
+      <tr>
+        <td style="text-align:center;"><b>${s.id}</b></td>
+        <td style="text-align:left;"><b>${s.name}</b>${vanTag}</td>
+        <td style="text-align:center;">${s.stream || '—'}</td>
+        <td style="text-align:center; font-weight:bold; color:${statusColor};">${statusText}</td>
+        <td style="text-align:left; font-size:10px;">${remark}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const printArea = document.getElementById('print-section');
+  printArea.innerHTML = `
+    <div class="report-card-print" style="border:2px solid #1e3a8a; border-radius:10px; padding:18px; font-family:Arial,sans-serif; color:#0f172a; background:#fff;">
+      <div style="display:flex; align-items:center; gap:14px; border-bottom:2px solid #1e3a8a; padding-bottom:10px; margin-bottom:12px;">
+        <img src="${GPS_LOGO_URI}" style="width:60px; height:76px; object-fit:contain;">
+        <div style="flex:1; text-align:center;">
+          <h2 style="margin:0; color:#1e3a8a; font-size:20px;">GANGOH PUBLIC SCHOOL</h2>
+          <p style="margin:2px 0; font-size:12px; font-weight:bold;">DAILY ATTENDANCE & EARLY LEAVE REPORT</p>
+          <p style="margin:2px 0 0; font-size:11px;">Class: <b>${cls.name}</b> • Date: <b>${dispDate}</b> • Class Teacher: <b>${cls.classTeacher || 'Mr. Aksham Parmar'}</b></p>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:12px; font-size:11px; text-align:center;">
+        <div style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; padding:6px;">Total Students<br><b style="font-size:15px;">${students.length}</b></div>
+        <div style="background:#ecfdf5; border:1px solid #86efac; border-radius:6px; padding:6px; color:#166534;">Present<br><b style="font-size:15px;">${presentCount}</b></div>
+        <div style="background:#fef2f2; border:1px solid #fca5a5; border-radius:6px; padding:6px; color:#991b1b;">Absent<br><b style="font-size:15px;">${absentCount}</b></div>
+        <div style="background:#fefce8; border:1px solid #fde047; border-radius:6px; padding:6px; color:#854d0e;">Early Leave / Half Day<br><b style="font-size:15px;">${halfDayCount}</b></div>
+      </div>
+
+      <table border="1" cellpadding="6" cellspacing="0" style="width:100%; border-collapse:collapse; font-size:11px; margin-bottom:12px;">
+        <thead>
+          <tr style="background:#e2e8f0;">
+            <th style="width:36px;">Roll</th>
+            <th>Student Name</th>
+            <th style="width:72px;">Stream</th>
+            <th style="width:155px;">Status</th>
+            <th>Leave / Disposal Details</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      <div style="background:#fef2f2; border:1px solid #fca5a5; border-radius:6px; padding:8px 10px; font-size:11px; margin-bottom:8px;">
+        <b style="color:#991b1b;">Absent Students (${absentCount}):</b> ${absentNames.length > 0 ? absentNames.join(', ') : 'None (100% Present)'}
+      </div>
+
+      <div style="background:#fefce8; border:1px solid #fde047; border-radius:6px; padding:8px 10px; font-size:11px; margin-bottom:16px;">
+        <b style="color:#854d0e;">Gone Home / Half Day Students (${halfDayCount}):</b><br>
+        ${halfDayRows.length > 0 ? halfDayRows.map(r => `• Roll ${r.id} <b>${r.name}</b> — Left at <b>${r.time}</b> (${r.reason}${r.pickedBy ? ', By: ' + r.pickedBy : ''})`).join('<br>') : 'None'}
+      </div>
+
+      <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:24px;">
+        <div><b>Class Teacher Signature:</b> ${cls.classTeacher || 'Mr. Aksham Parmar'}</div>
+        <div><b>Principal / Admin Signature:</b> ___________________</div>
+      </div>
+    </div>
+  `;
+  window.print();
+}
+
+// -------------------- SELECTIVE & INDIVIDUAL STUDENT PROFILE PDF --------------------
+function updateSelectedProfilesCount() {
+  const checked = document.querySelectorAll('.profile-select-cb:checked').length;
+  const el = document.getElementById('selected-profiles-count');
+  if (el) el.innerText = checked;
+}
+
+function toggleSelectAllProfiles(checked) {
+  document.querySelectorAll('.profile-select-cb').forEach(cb => { cb.checked = checked; });
+  updateSelectedProfilesCount();
+}
+
+function buildStudentProfilePrintCard(s) {
+  const attDB = getAttDB();
+  const holidays = getHolidaysDB();
+  const workingDates = Object.keys(attDB).filter(d => !holidays[d]).sort().reverse();
+  let p = 0;
+  const absDates = [];
+  workingDates.forEach(d => {
+    if (attDB[d] && attDB[d][s.id] === 'P') p++;
+    else if (attDB[d] && attDB[d][s.id] === 'A') absDates.push(formatDateDisplay(d));
+  });
+  const pct = workingDates.length > 0 ? Math.round((p / workingDates.length) * 100) : 0;
+  const fees = getFeesDB();
+  const f = fees[s.id] || { status: 'Pending', amount: 0, prv_bal: 0, dec: 0, total: 0, paid: 0 };
+  const marksDB = getMarksDB();
+  const tInfo = getTransportInfo(s.id);
+  const cls = getActiveClassObj();
+
+  let marksRows = '';
+  ['Quarterly', 'HalfYearly', 'PreBoard'].forEach(exam => {
+    const m = (marksDB[exam] && marksDB[exam][s.id]) ? marksDB[exam][s.id] : null;
+    if (!m || Object.keys(m).length === 0) {
+      marksRows += `<tr><td><b>${exam}</b></td><td colspan="6" style="color:#64748b; font-style:italic;">Pending / Not Conducted</td></tr>`;
+      return;
+    }
+    if (s.stream === 'PCM') {
+      const pT = parseMarkNum(m.phy_th) + parseMarkNum(m.phy_pr);
+      const cT = parseMarkNum(m.chem_th) + parseMarkNum(m.chem_pr);
+      const mT = parseMarkNum(m.math);
+      const gT = pT + cT + mT + parseMarkNum(m.hin) + parseMarkNum(m.eng);
+      marksRows += `<tr><td><b>${exam}</b></td><td>Phy: ${pT}</td><td>Chem: ${cT}</td><td>Math: ${mT}</td><td>Hin: ${m.hin || '-'}</td><td>Eng: ${m.eng || '-'}</td><td><b>${gT}/500 (${(gT/5).toFixed(1)}%)</b></td></tr>`;
+    } else if (s.stream === 'PCB') {
+      const pT = parseMarkNum(m.phy_th) + parseMarkNum(m.phy_pr);
+      const cT = parseMarkNum(m.chem_th) + parseMarkNum(m.chem_pr);
+      const bT = parseMarkNum(m.bio_th) + parseMarkNum(m.bio_pr);
+      const gT = pT + cT + bT + parseMarkNum(m.hin) + parseMarkNum(m.eng);
+      marksRows += `<tr><td><b>${exam}</b></td><td>Phy: ${pT}</td><td>Chem: ${cT}</td><td>Bio: ${bT}</td><td>Hin: ${m.hin || '-'}</td><td>Eng: ${m.eng || '-'}</td><td><b>${gT}/500 (${(gT/5).toFixed(1)}%)</b></td></tr>`;
+    } else {
+      const aT = parseMarkNum(m.acc_th) + parseMarkNum(m.acc_pr);
+      const bT = parseMarkNum(m.bst_th) + parseMarkNum(m.bst_pr);
+      const eT = parseMarkNum(m.eco_th) + parseMarkNum(m.eco_pr);
+      const gT = aT + bT + eT + parseMarkNum(m.hin) + parseMarkNum(m.eng);
+      marksRows += `<tr><td><b>${exam}</b></td><td>Acc: ${aT}</td><td>BST: ${bT}</td><td>Eco: ${eT}</td><td>Hin: ${m.hin || '-'}</td><td>Eng: ${m.eng || '-'}</td><td><b>${gT}/500 (${(gT/5).toFixed(1)}%)</b></td></tr>`;
+    }
+  });
+
+  return `
+    <div class="report-card-print" style="border:2px solid #1e3a8a; border-radius:10px; padding:18px; font-family:Arial,sans-serif; color:#0f172a; background:#fff; margin-bottom:24px;">
+      <div style="display:flex; align-items:center; gap:14px; border-bottom:2px solid #1e3a8a; padding-bottom:10px; margin-bottom:12px;">
+        <img src="${GPS_LOGO_URI}" style="width:62px; height:78px; object-fit:contain;">
+        <div style="flex:1; text-align:center;">
+          <h2 style="margin:0; color:#1e3a8a; font-size:20px;">GANGOH PUBLIC SCHOOL</h2>
+          <p style="margin:2px 0; font-size:12px; font-weight:bold;">STUDENT INFORMATION PROFILE</p>
+          <p style="margin:2px 0 0; font-size:11px;">Bypass Road, Gangoh, Saharanpur (U.P.) • Study • Shine • Animate</p>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; font-size:12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+        <div><b>Student Name:</b> ${s.name}</div>
+        <div><b>Roll No.:</b> ${s.id}</div>
+        <div><b>Father's Name:</b> ${s.father || '—'}</div>
+        <div><b>Mobile No.:</b> ${s.phone || '—'}</div>
+        <div><b>Class:</b> ${cls.name}</div>
+        <div><b>Stream / Section:</b> ${s.stream || '—'}</div>
+        <div><b>Class Teacher:</b> ${cls.classTeacher || 'Mr. Aksham Parmar'}</div>
+        <div><b>Transport:</b> ${tInfo ? `Yes (Van: ${tInfo.route}, ₹${tInfo.fee}/mo)` : 'No'}</div>
+      </div>
+      <div style="font-size:12px; margin-bottom:10px; padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px;">
+        <b>Attendance:</b> ${p} / ${workingDates.length} working days (<b>${pct}%</b>)
+        ${absDates.length > 0 ? `<br><span style="color:#b91c1c; font-size:11px;">Recent Absences: ${absDates.slice(0,5).join(', ')}</span>` : ''}
+      </div>
+      <div style="font-size:12px; margin-bottom:10px; padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px;">
+        <b>Fee Summary:</b> Status: <b>${f.status}</b> | Prev Bal: ₹${Number(f.prv_bal || 0).toLocaleString('en-IN')} | Dec Fee: ₹${Number(f.dec || 0).toLocaleString('en-IN')} | Paid: ₹${Number(f.paid || 0).toLocaleString('en-IN')} | Net Due: <b>₹${Number(f.amount || 0).toLocaleString('en-IN')}</b>
+      </div>
+      <table border="1" cellpadding="5" cellspacing="0" style="width:100%; border-collapse:collapse; font-size:11px; text-align:center; margin-bottom:14px;">
+        <thead><tr style="background:#e2e8f0;"><th>Exam</th><th>Sub 1</th><th>Sub 2</th><th>Sub 3</th><th>Hindi</th><th>English</th><th>Total / %</th></tr></thead>
+        <tbody>${marksRows}</tbody>
+      </table>
+      <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:22px;">
+        <div><b>Class Teacher Signature:</b> ${cls.classTeacher || 'Mr. Aksham Parmar'}</div>
+        <div><b>Principal Signature:</b> ___________________</div>
+      </div>
+    </div>
+  `;
+}
+
+function printSingleProfilePDF(studentId) {
+  const s = students.find(x => x.id === studentId);
+  if (!s) return;
+  document.getElementById('print-section').innerHTML = buildStudentProfilePrintCard(s);
+  window.print();
+}
+
+function printSelectedProfilesPDF() {
+  const ids = Array.from(document.querySelectorAll('.profile-select-cb:checked')).map(cb => Number(cb.dataset.sid));
+  if (ids.length === 0) {
+    alert('Please tick at least one student checkbox to print.');
+    return;
+  }
+  const chosen = students.filter(s => ids.includes(s.id));
+  document.getElementById('print-section').innerHTML = chosen.map(s => buildStudentProfilePrintCard(s)).join('');
+  window.print();
+}
+
+function printAllProfilesPDF() {
+  if (!students || students.length === 0) return;
+  document.getElementById('print-section').innerHTML = students.map(s => buildStudentProfilePrintCard(s)).join('');
+  window.print();
+}
 
 window.onload = bootPortalWithAuth;
 </script>
