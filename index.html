@@ -273,13 +273,69 @@
   }
   .toast.show { opacity: 1; transform: translate(-50%, -5px); }
 
-  /* Print Styles for PDF Report Card */
+  /* Print Styles for Balanced A4 Sheets (v19) */
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
   @media print {
-    body { background: #fff !important; color: #000 !important; }
-    header, .drawer, .drawer-overlay, .menu-btn, .btn, .upload-box, .toast, .search-bar-expandable { display: none !important; }
+    html, body {
+      background: #fff !important;
+      color: #000 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 100% !important;
+      height: auto !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    header,
+    #class-switcher-bar,
+    #auth-overlay,
+    #profile-modal,
+    #blast-runner-modal,
+    .modal-overlay,
+    .drawer,
+    .drawer-overlay,
+    .menu-btn,
+    .btn,
+    .upload-box,
+    .toast,
+    .search-bar-expandable {
+      display: none !important;
+    }
     .view { display: none !important; }
-    #print-section { display: block !important; }
-    .report-card-print { page-break-after: always; padding: 20px; border: 1px solid #ccc; margin-bottom: 20px; }
+    #print-section {
+      display: block !important;
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    .report-card-print {
+      width: 100% !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+      margin: 0 auto 0 auto !important;
+      padding: 18px 20px !important;
+      page-break-after: always;
+      break-after: page;
+      page-break-inside: avoid;
+      break-inside: avoid;
+      border: 2px solid #1e3a8a !important;
+      border-radius: 10px !important;
+      background: #fff !important;
+      color: #0f172a !important;
+    }
+    .report-card-print:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    .receipt-sheet {
+      width: 100% !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+      margin: 0 auto !important;
+    }
   }
   #print-section { display: none; }
 
